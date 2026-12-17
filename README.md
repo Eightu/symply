@@ -32,6 +32,18 @@ On Windows, drag the empty area of the integrated header to move the window. By 
 
 The app writes display preferences to `%LOCALAPPDATA%\Symply\display.txt` on changes. Explicit exports create text files in `%LOCALAPPDATA%\Symply\reports`. Profiles only live until exit. To measure this application, use `pwsh -File benchmarks/measure.ps1 -Framework desktop -Rounds 1 -Seconds 20 -OutDir .artifacts/desktop1` with a fresh output directory.
 
+## Contributing
+
+Read the [development and review guide](CONTRIBUTING.md) for branch names, coding conventions, regression tests and the merge checklist. [AGENTS.md](AGENTS.md) covers the repository layout and instructions for coding agents.
+
+Run the [workspace checks](scripts/check.ps1) in PowerShell 7.2 or later with the Rust `rustfmt` and `clippy` components installed.
+
+```powershell
+pwsh -NoProfile -File scripts/check.ps1 -Branch (git branch --show-current)
+```
+
+The checks cover repository files, formatting, Clippy, tests across all workspace members and a release build of the desktop app. Window management and tray behavior also need a Windows desktop session for manual verification.
+
 ## Original framework studies
 
 These matching prototypes remain available for comparisons. Their layout and controls differ from the desktop preview.
