@@ -1,0 +1,322 @@
+use super::*;
+use slint::{LogicalPosition, LogicalSize, platform::WindowEvent};
+
+// Pin the public contract independently from the Slint definitions. A deliberate
+// scale change should update this table and docs/design/desktop.md together.
+#[test]
+fn design_scale_and_contrast() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    let d = app.global::<Design>();
+    assert_eq!(
+        [
+            d.get_unit(),
+            d.get_gap(),
+            d.get_inset(),
+            d.get_space(),
+            d.get_pad(),
+            d.get_section()
+        ],
+        [4., 8., 12., 16., 24., 32.]
+    );
+    assert_eq!(
+        [
+            d.get_header(),
+            d.get_window_button(),
+            d.get_button(),
+            d.get_footer(),
+            d.get_window_glyph()
+        ],
+        [48., 48., 36., 40., 12.]
+    );
+    assert_eq!(
+        [
+            d.get_radius(),
+            d.get_control_radius(),
+            d.get_group_radius(),
+            d.get_focus_width()
+        ],
+        [14., 7., 8., 2.]
+    );
+    assert_eq!(
+        [
+            d.get_ui().as_str(),
+            d.get_latin().as_str(),
+            d.get_mono().as_str()
+        ],
+        ["Microsoft YaHei UI", "Segoe UI", "Consolas"]
+    );
+    assert_eq!(
+        [
+            d.get_caption(),
+            d.get_body(),
+            d.get_nav(),
+            d.get_heading(),
+            d.get_suffix(),
+            d.get_count_small(),
+            d.get_brand(),
+            d.get_title(),
+            d.get_number_small(),
+            d.get_number()
+        ],
+        [12., 14., 16., 18., 20., 22., 24., 26., 36., 48.]
+    );
+    assert_eq!([d.get_text_line(), d.get_heading_line()], [22., 28.]);
+    assert_eq!(
+        [d.get_regular(), d.get_semibold(), d.get_bold()],
+        [400, 600, 700]
+    );
+    for theme in [1, 2] {
+        d.set_appearance(theme);
+        for fg in [
+            d.get_ink(),
+            d.get_secondary(),
+            d.get_muted(),
+            d.get_link(),
+            d.get_notice(),
+        ] {
+            check_contrast(fg, d.get_paper(), 4.5);
+        }
+        for fg in [d.get_cpu(), d.get_gpu(), d.get_load(), d.get_outline()] {
+            check_contrast(fg, d.get_paper(), 3.);
+        }
+        for bg in [d.get_cool(), d.get_pearl(), d.get_warm()] {
+            check_contrast(d.get_ink(), bg, 4.5);
+            check_contrast(d.get_secondary(), bg, 4.5);
+            check_contrast(d.get_cpu(), bg, 3.);
+        }
+        check_contrast(d.get_on_close(), d.get_close_hover(), 3.);
+        assert!(
+            d.get_hover().alpha() < d.get_chosen().alpha()
+                && d.get_chosen().alpha() < d.get_pressed().alpha()
+        );
+    }
+}
+
+fn check_contrast(fg: slint::Color, bg: slint::Color, min: f64) {
+    fn luminance(c: slint::Color) -> f64 {
+        assert_eq!(c.alpha(), 255, "contrast requires opaque colors");
+        let linear = |v: u8| {
+            let s = f64::from(v) / 255.;
+            if s <= 0.04045 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.red()) + 0.7152 * linear(c.green()) + 0.0722 * linear(c.blue())
+    }
+    let (a, b) = (luminance(fg), luminance(bg));
+    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+    assert!(
+        ratio >= min,
+        "{fg:?} on {bg:?} = {ratio:.2}, expected >= {min}"
+    );
+}
+
+#[test]
+fn pages_use_shared_styles() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|s| s.to_str()) != Some("slint")
+            || path.ends_with("system.slint")
+        {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (n, line) in source.lines().enumerate() {
+            let line = line.split("//").next().unwrap();
+            let location = format!("{}:{}", path.display(), n + 1);
+            assert!(!line.contains('#'), "Use a Design color at {location}");
+            for decl in line.split([';', '{']) {
+                let Some((key, value)) = decl.split_once(':') else {
+                    continue;
+                };
+                if matches!(
+                    key.trim(),
+                    "font-size"
+                        | "font-weight"
+                        | "font-family"
+                        | "default-font-size"
+                        | "default-font-family"
+                        | "size"
+                ) {
+                    assert!(
+                        value.contains("Design.") && !value.contains("px") && !value.contains('"'),
+                        "Use Design typography at {location}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn render_preview() -> AppWindow {
+    use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+    slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+        mock_time: true,
+        threading: false,
+        renderer_name: Some("software".into()),
+    })))
+    .unwrap();
+    let app = AppWindow::new().unwrap();
+    app.set_integrated(true);
+    let s = app.global::<Session>();
+    s.set_paused(true);
+    s.set_tray_ready(true);
+    bind(&app);
+    events::bind(&app);
+    app.show().unwrap();
+    app
+}
+
+fn resize(window: &slint::Window, width: f32, height: f32, scale: f32) {
+    window.dispatch_event(WindowEvent::ScaleFactorChanged {
+        scale_factor: scale,
+    });
+    // TestingWindow::set_size assumes 1x. Size the backing buffer first.
+    let size = LogicalSize::new(width, height);
+    window.set_size(size.to_physical(scale));
+    window.dispatch_event(WindowEvent::Resized { size });
+}
+
+// Explicit opt-in only. Regular checks never rewrite reference images.
+#[test]
+#[ignore = "writes the desktop design previews to .artifacts/ui"]
+fn export_design_previews() {
+    let app = render_preview();
+    let window = app.window();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.artifacts/ui");
+    std::fs::create_dir_all(&dir).unwrap();
+    let save = |name: &str| {
+        let img = window.take_snapshot().unwrap();
+        let file = std::fs::File::create(dir.join(format!("{name}.png"))).unwrap();
+        let mut encoder =
+            png::Encoder::new(std::io::BufWriter::new(file), img.width(), img.height());
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(img.as_bytes()).unwrap();
+        writer.finish().unwrap();
+    };
+    resize(window, 1080., 720., 1.5);
+    for (theme, label) in [(1, "light"), (2, "dark")] {
+        app.global::<Design>().set_appearance(theme);
+        for (i, page) in ["home", "stability", "tuning", "settings"]
+            .iter()
+            .enumerate()
+        {
+            app.global::<Session>().set_page(i as i32);
+            save(&format!("{label}-{page}"));
+        }
+        app.global::<Session>().set_page(0);
+        window.dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(1056., 24.),
+        });
+        save(&format!("{label}-close-hover"));
+        window.dispatch_event(WindowEvent::PointerExited);
+    }
+    resize(window, 800., 600., 1.5);
+    save("medium-home");
+    resize(window, 640., 480., 1.5);
+    save("compact-home");
+    app.hide().unwrap();
+}
+
+#[test]
+fn caption_pixels_touch_edges() {
+    let app = render_preview();
+    let window = app.window();
+    for (width, scale) in [
+        (640., 1.),
+        (800., 1.25),
+        (920., 1.),
+        (1080., 1.5),
+        (1080., 2.),
+    ] {
+        resize(window, width, 480., scale);
+        let px = |n: f32| (n * scale).round() as usize;
+        let (w, h) = (px(width), px(48.));
+        let point = |x, y| {
+            window.dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(x, y),
+            })
+        };
+        for theme in [1, 2] {
+            app.global::<Design>().set_appearance(theme);
+            point(80., 24.);
+            let base = window.take_snapshot().unwrap();
+            assert_eq!(base.width() as usize, w);
+            // Measure visible ink, independent of platform text hinting.
+            let centered = |from: f32, to: f32, what: &str| {
+                let (mut top, mut bottom) = (h, 0);
+                for y in 0..h {
+                    for x in px(from)..px(to) {
+                        let p = base.as_slice()[y * w + x];
+                        if (theme == 1 && p.g < 140) || (theme == 2 && p.g > 140) {
+                            top = top.min(y);
+                            bottom = bottom.max(y + 1);
+                        }
+                    }
+                }
+                assert!(bottom > top, "missing {what} at {width} x {scale}");
+                assert!(
+                    (top + bottom).abs_diff(h) <= px(3.),
+                    "{what} offset at {width} x {scale}, rows {top}..{bottom}"
+                );
+            };
+            centered(24., 48., "logo");
+            if width >= 920. {
+                centered(width - 254., width - 242., "status");
+            }
+            let center = width / 2. - if width < 800. { 40. } else { 0. };
+            centered(center - 170., center - 115., "active tab");
+            let margin = px(if width < 800. { 8. } else { 12. });
+            let paper = if theme == 1 {
+                [255, 255, 255]
+            } else {
+                [24, 24, 23]
+            };
+            let inside = base.as_slice()[(h + px(20.)) * w + margin + px(3.)];
+            assert_eq!([inside.r, inside.g, inside.b], paper);
+            let outside = base.as_slice()[(h + px(20.)) * w + margin - px(2.)];
+            assert_ne!([outside.r, outside.g, outside.b], paper);
+            for button in 0..3 {
+                let left = w - (3 - button) * h;
+                let start = width - 144. + button as f32 * 48.;
+                centered(start + 8., start + 40., "caption glyph");
+                point(width - 120. + button as f32 * 48., 24.);
+                let hot = window.take_snapshot().unwrap();
+                // Measure the bounding box of changed pixels. The glyph itself can
+                // stay unchanged, so don't require a uniform fill inside the square.
+                let mut bounds = (w, h, 0, 0);
+                for y in 0..h + px(4.) {
+                    for x in w - 3 * h - px(4.)..w {
+                        let i = y * w + x;
+                        if hot.as_slice()[i] != base.as_slice()[i] {
+                            bounds = (
+                                bounds.0.min(x),
+                                bounds.1.min(y),
+                                bounds.2.max(x + 1),
+                                bounds.3.max(y + 1),
+                            );
+                        }
+                    }
+                }
+                assert_eq!(
+                    bounds,
+                    (left, 0, left + h, h),
+                    "theme={theme}, scale={scale}, button={button}"
+                );
+                if button == 2 {
+                    for idx in [left + h / 2, w - 1, (h - 1) * w + left] {
+                        let p = hot.as_slice()[idx];
+                        assert_eq!([p.r, p.g, p.b], [232, 17, 35]);
+                    }
+                }
+            }
+        }
+    }
+    app.hide().unwrap();
+}

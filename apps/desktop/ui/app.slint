@@ -1,0 +1,151 @@
+import { Design, Label, Hit, Action, Small } from "system.slint";
+import { Session } from "session.slint";
+import { Overview } from "overview.slint";
+import { Stability } from "stability.slint";
+import { Tuning } from "tuning.slint";
+import { Settings } from "settings.slint";
+export { Session, Reading, Record } from "session.slint";
+export { Design } from "system.slint";
+
+export component AppWindow inherits Window {
+    title: "Symply";
+    in property <bool> integrated;
+    in property <bool> zoomed;
+    in property <bool> max-hover;
+    no-frame: root.integrated;
+    callback caption-action(int);
+    private property <length> header-center: Design.header / 2;
+    private property <length> tab-y: root.header-center - Design.button / 2;
+    private property <length> controls: root.integrated ? 3 * Design.window-button : 0px;
+    private property <bool> show-status: !root.integrated || root.width >= Design.status-width;
+    private property <length> nav-center: root.width / 2 - (root.integrated && root.width < Design.compact-width ? 40px : 0px);
+    // Share the exact header geometry with the native Windows hit test.
+    public pure function caption-hit(x: length, y: length) -> int {
+        if (x < 0px || x >= root.width || y < 0px || y >= Design.header) { return 0; }
+        if (x >= root.width - root.controls) {
+            return x >= root.width - 2 * Design.window-button && x < root.width - Design.window-button ? 2 : 0;
+        }
+        if (Math.abs(x - root.nav-center) < 2 * root.tab && y >= root.tab-y && y < root.tab-y + Design.button) { return 0; }
+        return 1;
+    }
+    preferred-width: 1080px; preferred-height: 720px;
+    min-width: 640px; min-height: 480px;
+    default-font-family: Design.ui;
+    default-font-size: Design.body;
+    background: @linear-gradient(110deg, Design.cool, Design.pearl);
+    private property <length> margin: root.width < Design.compact-width ? Design.gap : Design.inset;
+    private property <length> tab: min(Design.tab-width, (root.width - 280px) / 4);
+    private property <length> content-h: max(body.height, Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
+        : Session.page == 1 ? 564px : Session.page == 2 ? (root.width < 900px ? 904px : 580px) : 604px);
+    Rectangle {
+        background: @linear-gradient(180deg, Design.warm.transparentize(1) 38%, Design.warm 94%);
+    }
+    Path {
+        x: Design.pad; y: root.header-center - self.height / 2; width: 24px; height: 26px;
+        viewbox-width: 24; viewbox-height: 26; fill: Design.ink;
+        commands: "M2 7 L19 0 L22 0 L22 6 L10 11 L2 8 Z M2 9 L22 16 L22 21 L2 14 Z M2 20 L13 16 L21 21 L5 26 L2 26 Z";
+    }
+    if root.width >= Design.compact-width: Label {
+        x: 56px; width: 126px; height: Design.header;
+        text: "Symply"; font-family: Design.latin; font-size: Design.brand; font-weight: Design.bold;
+    }
+    for name[i] in ["总览","稳定性","调校","设置"]: Action {
+        x: root.nav-center + (i - 2) * root.tab + Design.unit;
+        y: root.tab-y; width: root.tab - Design.gap; height: Design.button;
+        size: Design.nav; text: name; selected: Session.page == i;
+        activate => { root.go(i); }
+        step(s) => { root.go(Math.mod(Session.page + s + 4,4)); }
+    }
+    if root.show-status: Rectangle {
+        x: root.width - root.controls - 110px; y: root.header-center - self.height / 2;
+        width: 12px; height: 12px; border-radius: 6px;
+        border-width: 1.5px; border-color: Design.secondary;
+    }
+    if root.show-status: Label {
+        x: root.width - root.controls - 90px; width: 80px; height: Design.header;
+        text: "模拟数据"; color: Design.secondary;
+    }
+
+    if root.integrated: Rectangle {
+        x: root.width - root.controls; y: 0px; width: root.controls; height: Design.window-button;
+        for label[i] in ["最小化", root.zoomed ? "还原" : "最大化", Session.to-tray && Session.tray-ready ? "关闭到托盘" : "关闭"]: Hit {
+            x: i * Design.window-button; y: 0px;
+            width: Design.window-button; height: Design.window-button;
+            name: label; border-radius: 0px;
+            private property <bool> hot: self.over || (i == 1 && root.max-hover);
+            background: !self.hot ? transparent : i == 2 ? Design.close-hover : Design.chosen;
+            activate => { root.caption-action(i); }
+            Path {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: Design.window-glyph; height: Design.window-glyph;
+                viewbox-width: 12; viewbox-height: 12;
+                stroke: i == 2 && parent.hot ? Design.on-close : Design.ink;
+                stroke-width: 1px;
+                commands: i == 0 ? "M1 6 H11" : i == 2 ? "M1 1 L11 11 M1 11 L11 1" :
+                    root.zoomed ? "M3 3 V1 H11 V9 H9 M1 3 H9 V11 H1 Z" : "M1 1 H11 V11 H1 Z";
+            }
+        }
+    }
+
+    function go(i: int) {
+        if (Session.page != i) {
+            Session.page = i;
+            if (i == 0) { Session.chart(Session.metric); }
+            body.content-y = 0px;
+            Session.message = "";
+            Session.report = "";
+            Session.confirm-apply = false;
+            Session.open-record = false;
+        }
+    }
+    Rectangle {
+        x: root.margin; y: Design.header;
+        width: root.width - root.margin * 2;
+        height: root.height - Design.header - Design.footer;
+        background: Design.paper; border-color: Design.edge; border-width: 1px;
+        border-radius: Design.radius; clip: true;
+        body := Flickable {
+            x: 1px; y: 1px;
+            width: parent.width - 2px; height: parent.height - 2px;
+            content-height: root.content-h; content-width: self.width;
+            interactive: self.content-height > self.height;
+            if Session.page == 0: Overview {
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
+                records => {Session.filter(0,0,0); root.go(1);}
+            }
+            if Session.page == 1: Stability { x: 0px; y: 0px; width: body.width; height: root.content-h; }
+            if Session.page == 2: Tuning { x: 0px; y: 0px; width: body.width; height: root.content-h; }
+            if Session.page == 3: Settings { x: 0px; y: 0px; width: body.width; height: root.content-h; }
+        }
+        if root.content-h > body.height: Rectangle {
+            x: parent.width - 6px; y: 14px - body.content-y * ((body.height - 28px) / root.content-h);
+            width: 3px; height: body.height * ((body.height - 28px) / root.content-h);
+            border-radius: 1.5px; background: Design.outline;
+        }
+    }
+    Small {
+        x: Design.pad; y: root.height - Design.footer; height: Design.footer;
+        width: root.width - 200px; color: Design.secondary;
+        text: Session.message != "" ? Session.message :
+            Session.page == 0 && Session.paused ? "显示已暂停  ·  仅供演示" :
+            Session.page == 2 && Session.changed-profile ? "仅供演示  ·  尚未应用" : "仅供演示";
+    }
+    if Session.page == 0: Hit {
+        x: root.width - 110px; width: 94px; height: 32px; y: root.height - 36px;
+        name: Session.paused ? "继续显示" : "暂停显示";
+        activate => { Session.toggle-pause(); }
+        Label {
+            width: 60px; height: parent.height; horizontal-alignment: right;
+            font-family: Design.latin; text: Session.interval == 1 ? "1 Hz" : "0.5 Hz";
+        }
+        Path {
+            x: 70px; y: 10px; width: 12px; height: 12px;
+            viewbox-width: 12; viewbox-height: 12; fill: Design.ink;
+            commands: Session.paused ? "M2 0 L12 6 L2 12 Z" : "M1 0 H4 V12 H1 Z M8 0 H11 V12 H8 Z";
+        }
+    }
+    if Session.page != 0: Small {
+        x: root.width - 145px; width: 120px; y: root.height - Design.footer; height: Design.footer;
+        horizontal-alignment: right; text: Session.page == 1 ? "只读" : "模拟设备";
+    }
+}

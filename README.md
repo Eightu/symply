@@ -2,15 +2,53 @@
 
 A lightweight Windows laptop control center and hardware diagnostics project in Rust.
 
-Symply starts with three desktop prototypes built on **egui**, **Iced**, and **Slint**. They share a simulated workload, layout, and controls so we can compare appearance and resource use before choosing a GUI framework.
+The [desktop app](apps/desktop) uses Rust and Slint's software renderer. The Chinese-language preview uses simulated readings and fictional event records. It does not read sensors or Windows logs, install drivers, or change system settings.
 
-This stage uses mock data only. No sensor access, firmware commands, driver installation, or changes to power and processor settings.
+| Light | Dark |
+|---|---|
+| [![Light overview](docs/screenshots/desktop/light-home.png)](docs/screenshots/desktop/light-home.png) | [![Dark overview](docs/screenshots/desktop/dark-home.png)](docs/screenshots/desktop/dark-home.png) |
 
-![Symply mock dashboard in Iced](docs/screenshots/iced.png)
+[Interface guide and screenshots](docs/design/desktop.md) · [Visual specification](docs/design/visual.md) · [Product roadmap](docs/design/product.md)
+
+## Run the desktop preview on Windows
+
+Use a stable Rust MSVC toolchain and the Windows SDK. From the workspace root, run
+
+```powershell
+cargo run --release --locked -p symply
+cargo test --release --locked -p symply
+```
+
+The executable is `target/release/symply.exe`. Optional switches select the initial appearance (`--light`, `--dark`, `--system`), page (`--stability`, `--tuning`, `--settings`), or a frozen starting sample (`--paused`). Without overrides the app uses locally saved display preferences, initially system appearance and 1 Hz.
+
+| Page | Try it |
+|---|---|
+| 总览 | Switch charts by selecting a reading, inspect the timeline, select a logical processor or pause. |
+| 稳定性 | Filter the example records, inspect a row, copy a summary or preview an export. |
+| 调校 | Select a preset, adjust a fan profile, confirm it and restore the preceding simulation. |
+| 设置 | Choose the appearance, close behavior and refresh rate. Changes persist across launches. |
+
+On Windows, drag the empty area of the integrated header to move the window. By default, Close hides Symply in the notification area. Click the tray icon or launch Symply again to restore the same window. Right-click the icon and choose **退出 Symply** to quit. Set **设置 → 关闭窗口 → 退出应用** to exit on close, or pass `--exit-on-close` for a single run. The preview stops its simulation timer while minimized or hidden. Manual pause survives a restore. Command-line display overrides apply to the first instance only.
+
+The app writes display preferences to `%LOCALAPPDATA%\Symply\display.txt` on changes. Explicit exports create text files in `%LOCALAPPDATA%\Symply\reports`. Profiles only live until exit. To measure this application, use `pwsh -File benchmarks/measure.ps1 -Framework desktop -Rounds 1 -Seconds 20 -OutDir .artifacts/desktop1` with a fresh output directory.
+
+## Contributing
+
+Read the [development and review guide](CONTRIBUTING.md) for branch names, coding conventions, regression tests and the merge checklist. [AGENTS.md](AGENTS.md) covers the repository layout and instructions for coding agents.
+
+Run the [workspace checks](scripts/check.ps1) in PowerShell 7.2 or later with the Rust `rustfmt` and `clippy` components installed.
+
+```powershell
+pwsh -NoProfile -File scripts/check.ps1 -Branch (git branch --show-current)
+```
+
+The checks cover repository files, formatting, Clippy, tests across all workspace members and a release build of the desktop app. The [Windows workflow](.github/workflows/windows.yml) runs the same script on pull requests targeting `main` and on pushes to `main`. Window management and tray behavior also need a Windows desktop session for manual verification.
+
+## Original framework studies
+
+These matching prototypes remain available for comparisons. Their layout and controls differ from the desktop preview.
 
 **Compare the same frame** at 150% Windows scaling · [egui](docs/screenshots/egui.png) · [Iced](docs/screenshots/iced.png) · [Slint](docs/screenshots/slint.png)
-
-## Run on Windows
 
 Use a recent stable Rust MSVC toolchain with the Windows SDK. Each program runs in a separate process and has one 1000 × 676 logical-pixel window.
 

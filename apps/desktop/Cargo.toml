@@ -1,0 +1,22 @@
+[package]
+name = "symply"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "compat-1-2"] }
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5.5"
+raw-window-handle = "0.6"
+slint = { version = "=1.19.1", default-features = false, features = ["raw-window-handle-06"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[dev-dependencies]
+png = "0.18"
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
