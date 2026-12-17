@@ -42,7 +42,7 @@ Run the [workspace checks](scripts/check.ps1) in PowerShell 7.2 or later with th
 pwsh -NoProfile -File scripts/check.ps1 -Branch (git branch --show-current)
 ```
 
-The checks cover repository files, formatting, Clippy, tests across all workspace members and a release build of the desktop app. Window management and tray behavior also need a Windows desktop session for manual verification.
+The checks cover repository files, formatting, Clippy, tests across all workspace members and a release build of the desktop app. The [Windows workflow](.github/workflows/windows.yml) runs the same script on pull requests targeting `main` and on pushes to `main`. Window management and tray behavior also need a Windows desktop session for manual verification.
 
 ## Original framework studies
 
