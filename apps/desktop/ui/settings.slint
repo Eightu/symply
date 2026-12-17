@@ -1,0 +1,50 @@
+import { Design, Choices, Label, Head, Small, Rule } from "system.slint";
+import { Session } from "session.slint";
+
+component Group inherits Rectangle {
+    in property <string> text;
+    height: 28px; x: 0px;
+    Head {text: root.text; font-size: Design.nav;}
+    Rule {x: 104px; y: 14px; width: parent.width - 104px;}
+}
+
+export component Settings inherits Rectangle {
+    Rectangle {
+        width: min(760px,root.width - 2 * Design.pad); height: parent.height;
+        x: (root.width - self.width)/2; y: 0px;
+        Head { y: 22px; height: 36px; text: "设置"; font-size: Design.title; }
+        Group { y: 80px; text: "外观与窗口"; }
+        Label { y: 125px; text: "外观"; }
+        Small { y: 149px; text: Design.dark ? "当前为深色" : "当前为浅色"; }
+        Choices {
+            x: parent.width - 286px; width: 286px; y: 128px;
+            options: ["跟随系统", "浅色", "深色"]; current: Design.appearance;
+            choose(i) => {Session.preference(i,Session.interval);}
+        }
+        Label { y: 184px; text: "关闭窗口"; }
+        if Session.tray-ready: Choices {
+            x: parent.width - 218px; width: 218px; y: 178px;
+            options: ["收进托盘","退出应用"]; current: Session.to-tray ? 0 : 1;
+            choose(i) => { Session.close-mode(i == 0); }
+        }
+        if !Session.tray-ready: Small {
+            y: 184px; width: parent.width; horizontal-alignment: right; text: "退出应用（托盘不可用）";
+        }
+
+        Group { y: 234px; text: "采样与显示"; }
+        Label { y: 279px; text: "前台刷新频率"; }
+        Small { y: 303px; text: "趋势图始终覆盖最近 60 秒"; }
+        Choices {
+            x: parent.width - 188px; width: 188px; y: 282px;
+            options: ["1 Hz","0.5 Hz"]; current: Session.interval - 1;
+            choose(i) => {Session.preference(Design.appearance,i + 1);}
+        }
+        Group { y: 362px; text: "数据与隐私"; }
+        Label { y: 402px; text: "数据来源"; }
+        Label { y: 402px; width: parent.width; horizontal-alignment: right; text: "模拟数据   ·   本地运行"; color: Design.secondary; }
+        Small { y: 436px; text: "仅保存窗口与显示偏好。退出后清空模拟调校，手动导出的摘要保留。"; }
+        Group { y: 494px; text: "关于"; }
+        Label { y: 536px; text: "Symply     0.1.0    /    预览版"; }
+        Label { y: 536px; width: parent.width; horizontal-alignment: right; text: "Rust   +   Slint"; color: Design.secondary; }
+    }
+}

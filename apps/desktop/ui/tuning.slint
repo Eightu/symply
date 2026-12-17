@@ -1,0 +1,144 @@
+import { Design, Head, Label, Small, Action, Hit, Glyph, Rule } from "system.slint";
+import { Session } from "session.slint";
+
+component Editor inherits Rectangle {
+    if !Session.editing: Rectangle {
+        Head { text: "性能模式"; }
+        for title[i] in Session.profiles: Hit {
+            y: 52px + i*68px; height: 68px; width: parent.width;
+            name: title; selected: Session.draft == i; border-radius: 0px;
+            activate => { Session.preset(i); }
+            if Session.draft == i: Rectangle {x: 0px; width: 3px; background: Design.ink;}
+            Glyph {
+                x: 20px; y: 23px; tone: Design.ink;
+                shape: ["M3 21 L15 9 M6 18 Q0 4 21 3 Q20 21 6 18 Z",
+                    "M12 3 V21 M5 6 H19 M2 14 L5 6 L8 14 Q5 18 2 14 M16 14 L19 6 L22 14 Q19 18 16 14 M6 21 H18",
+                    "M3 19 A10 10 0 1 1 21 19 H3 Z M10 16 L17 9 M6 10 L8 12 M12 6 V9"][i];
+            }
+            Label { x: 56px; y: 22px; text: title; font-size: Design.nav; font-weight: Design.semibold; }
+            if Session.applied == i: Label {x: 108px; y: 22px; text: "当前"; color: Design.muted;}
+            Rectangle {
+                x: parent.width - 38px; y: 24px;
+                width: 18px; height: 18px; border-radius: 9px;
+                border-width: 1.5px; border-color: Design.ink;
+                if Session.draft == i: Rectangle {
+                    width: 10px; height: 10px; border-radius: 5px; background: Design.ink;
+                }
+            }
+            Rule { y: 67px; }
+        }
+        Rule { y: 284px; }
+        Hit {
+            y: 294px; width: parent.width; height: 52px; name: "编辑风扇曲线";
+            activate => {Session.editing = true; Session.confirm-apply = false;}
+            Label {x: 12px; y: 15px; text: "风扇曲线";}
+            Label {
+                x: parent.width - 154px; width: 136px; y: 15px;
+                horizontal-alignment: right; color: Design.secondary;
+                text: Session.custom ? "自定义     ›" : "跟随模式     ›";
+            }
+        }
+    }
+    if Session.editing: Rectangle {
+        Head { text: "风扇曲线"; }
+        Action {
+            x: parent.width - 96px; y: -4px; width: 96px; text: "返回模式";
+            activate => { Session.editing = false; }
+        }
+        Small { y: 36px; text: "目标转速随温度递增，每次调整 1%。"; }
+        for duty[i] in Session.curve: Rectangle {
+            x: 0px; y: 70px + i*46px; height: 44px; width: parent.width;
+            Label {y: 10px; text: (30 + 15*i) + " °C"; }
+            Rectangle {
+                x: 64px; y: 20px; height: 4px; border-radius: 2px;
+                width: parent.width - 220px; background: Design.rule;
+                Rectangle { x: 0px; width: parent.width*duty/100; border-radius: 2px; background: Design.load; }
+                Rectangle {
+                    x: parent.width*duty/100 - 6px; y: -4px;
+                    width: 12px; height: 12px; border-radius: 6px; background: Design.ink;
+                }
+                TouchArea {
+                    x: 0px; y: -14px; height: 32px; mouse-cursor: pointer;
+                    function set-value() {
+                        Session.adjust(i, round(self.mouse-x/self.width * 100) - duty);
+                    }
+                    moved => { if (self.pressed) { self.set-value(); } }
+                    clicked => { self.set-value(); }
+                }
+            }
+            Action {
+                x: parent.width - 136px; width: 36px; y: 4px; text: "−"; outline: true;
+                active: duty > (i == 0 ? 10 : Session.curve[i - 1]);
+                activate => { Session.adjust(i,-1); }
+            }
+            Label {x: parent.width - 99px; y: 10px; width: 62px; horizontal-alignment: center; text: duty + "%";}
+            Action {
+                x: parent.width - 36px; width: 36px; y: 4px; text: "+"; outline: true;
+                active: duty < (i == 4 ? 100 : Session.curve[i + 1]);
+                activate => { Session.adjust(i,1); }
+            }
+        }
+        Action { y: 312px; text: "重置曲线"; outline: true; active: Session.custom; activate => { Session.preset(Session.draft); } }
+    }
+}
+
+component Preview inherits Rectangle {
+    Head { text: Session.changed-profile ? "更改预览" : "当前设置"; }
+    Head { y: 54px; height: 50px; font-size: Design.title;
+        text: Session.profiles[Session.applied] + (Session.applied == Session.draft ?
+            (Session.changed-profile ? "   ·   更改曲线" : "") : "   →   " + Session.profiles[Session.draft]);
+    }
+    Rule { y: 126px; }
+    for label[i] in ["作用对象","生效时间","风扇曲线","恢复方式"]: Rectangle {
+        x: 0px; y: 140px + i*38px; height: 36px; width: parent.width;
+        Label { text: label; color: Design.secondary; }
+        Label {
+            width: parent.width; horizontal-alignment: right;
+            text: ["模拟设备",Session.changed-profile ? "确认后" : "当前会话",
+                Session.custom ? "自定义" : "跟随模式", "恢复上次设置"][i];
+        }
+    }
+    Small { y: 300px; text: "仅影响模拟数据，不会写入设备"; }
+}
+
+export component Tuning inherits Rectangle {
+    private property <bool> narrow: root.width < 872px;
+    private property <length> half: (root.width - Design.pad * 2) * 0.55;
+    Head { x: Design.pad; y: 22px; height: 36px; text: "调校"; font-size: Design.title; }
+    Label { x: 100px; y: 32px; text: Session.changed-profile ? "有待应用的更改" : "已与模拟设备同步"; color: Design.secondary; }
+    Action {
+        x: parent.width - 176px; width: 152px; y: 22px;
+        text: "恢复上次设置"; outline: true; active: Session.can-restore;
+        activate => {Session.restore();}
+    }
+    Rule {x: Design.pad; width: root.width - 2*Design.pad; y: 78px;}
+    Editor {
+        x: Design.pad; y: 100px; height: 350px;
+        width: root.narrow ? parent.width - 2*Design.pad : root.half - Design.pad;
+    }
+    Rule {
+        x: Design.pad + (root.narrow ? 0px : root.half); y: root.narrow ? 460px : 96px;
+        width: root.narrow ? root.width - 2*Design.pad : 1px;
+        height: root.narrow ? 1px : parent.height - 202px;
+    }
+    Preview {
+        x: root.narrow ? Design.pad : root.half + 2*Design.pad;
+        y: root.narrow ? 480px : 100px; height: 330px; width: parent.width - self.x - Design.pad;
+    }
+    Rule { y: parent.height - 82px; x: Design.pad; width: parent.width - 2*Design.pad; }
+    Label {
+        x: Design.pad; y: parent.height - 52px; width: parent.width - 340px;
+        text: Session.confirm-apply ? "确认应用到模拟设备？" : Session.changed-profile ? "尚未应用" : "无待应用更改";
+        color: Session.confirm-apply ? Design.notice : Design.secondary;
+    }
+    Action {
+        x: parent.width - 276px; y: parent.height - 60px; width: 112px;
+        text: Session.confirm-apply ? "返回编辑" : "放弃更改"; active: Session.changed-profile;
+        activate => { if (Session.confirm-apply) { Session.confirm-apply = false; } else { Session.discard(); } }
+    }
+    Action {
+        x: parent.width - 148px; width: 124px; y: parent.height - 60px;
+        text: Session.confirm-apply ? "确认应用" : "模拟应用"; primary: true; active: Session.changed-profile;
+        activate => { if (Session.confirm-apply) { Session.apply-profile(); } else { Session.confirm-apply = true; } }
+    }
+}

@@ -1,0 +1,178 @@
+import { Palette } from "std-widgets.slint";
+
+// Shared visual scale, in logical pixels. See docs/design/desktop.md and ui_tests.rs.
+export global Design {
+    in-out property <int> appearance: 0;
+    out property <bool> dark: appearance == 2 || (appearance == 0 && Palette.color-scheme == ColorScheme.dark);
+    out property <length> unit: 4px;
+    out property <length> gap: unit * 2;
+    out property <length> inset: unit * 3;
+    out property <length> space: unit * 4;
+    out property <length> pad: unit * 6;
+    out property <length> section: unit * 8;
+    // A square that meets the window edge and shares the row center must fill its height.
+    out property <length> header: unit * 12;
+    out property <length> window-button: header;
+    out property <length> window-glyph: unit * 3;
+    out property <length> footer: unit * 10;
+    out property <length> tab-width: unit * 24;
+    out property <length> compact-width: 800px;
+    out property <length> status-width: 920px;
+    out property <length> control-radius: 7px;
+    out property <length> group-radius: 8px;
+    out property <length> focus-width: 2px;
+    out property <length> text-line: 22px;
+    out property <length> heading-line: 28px;
+    out property <length> brand: 24px;
+    out property <length> number-small: 36px;
+    out property <length> count-small: 22px;
+    out property <length> suffix: 20px;
+    out property <int> regular: 400;
+    out property <int> semibold: 600;
+    out property <int> bold: 700;
+    out property <string> mono: "Consolas";
+    out property <color> close-hover: #e81123;
+    out property <color> on-close: #fff;
+    out property <length> radius: 14px;
+    out property <length> button: unit * 9;
+    out property <length> caption: 12px;
+    out property <length> body: 14px;
+    out property <length> nav: 16px;
+    out property <length> heading: 18px;
+    out property <length> title: 26px;
+    out property <length> number: 48px;
+    out property <string> ui: "Microsoft YaHei UI";
+    out property <string> latin: "Segoe UI";
+    out property <color> paper: dark ? #181817 : #fff;
+    out property <color> edge: dark ? #2b2b2a : #eaeaea;
+    out property <color> cool: dark ? #191e23 : #f3f7fc;
+    out property <color> pearl: dark ? #1d1f1a : #fcfaf3;
+    out property <color> warm: dark ? #211c19 : #fdf6f0;
+    out property <color> ink: dark ? #fff : #18191b;
+    out property <color> secondary: dark ? #cfd1d0 : #474a4c;
+    out property <color> muted: dark ? #a6abb3 : #62666c;
+    out property <color> rule: dark ? #2f2f2e : #ecedef;
+    out property <color> outline: dark ? #85847f : #797874;
+    out property <color> cpu: dark ? #67a6f0 : #2b6fcd;
+    out property <color> gpu: dark ? #acafb2 : #686c73;
+    out property <color> load: dark ? #c4c9cf : #464b52;
+    out property <color> link: dark ? #66b1ff : #095dc7;
+    out property <color> notice: dark ? #e5ba76 : #85530c;
+    out property <color> hover: dark ? #ffffff0a : #00000008;
+    out property <color> chosen: dark ? #ffffff13 : #0000000d;
+    out property <color> pressed: dark ? #ffffff1c : #00000014;
+}
+
+export component Label inherits Text {
+    x: 0px; y: 0px;
+    height: Design.text-line;
+    font-family: Design.ui;
+    font-size: Design.body;
+    font-weight: Design.regular;
+    vertical-alignment: center;
+    color: Design.ink;
+    overflow: elide;
+}
+export component Head inherits Label {
+    height: Design.heading-line;
+    font-size: Design.heading;
+    font-weight: Design.semibold;
+}
+export component Small inherits Label {
+    font-size: Design.caption;
+    color: Design.muted;
+}
+export component Rule inherits Rectangle {
+    x: 0px; y: 0px;
+    height: 1px;
+    background: Design.rule;
+}
+
+// Mouse, keyboard and accessibility share a single activation path.
+export component Hit inherits Rectangle {
+    in property <string> name;
+    in property <bool> active: true;
+    in property <bool> selected;
+    in property <bool> quiet;
+    out property <bool> over: pointer.has-hover;
+    callback activate();
+    callback step(int);
+    forward-focus: keys;
+    x: 0px; y: 0px;
+    height: Design.button;
+    border-radius: Design.control-radius;
+    background: !active ? transparent : pointer.pressed ? Design.pressed : selected ? Design.chosen : !quiet && over ? Design.hover : transparent;
+    accessible-role: button;
+    accessible-label: name;
+    accessible-enabled: active;
+    accessible-action-default => { if (root.active) { root.activate(); } }
+    @children
+    pointer := TouchArea {
+        enabled: root.active;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.activate(); }
+    }
+    keys := FocusScope {
+        width: 0px; x: 0px;
+        enabled: root.active;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.activate(); return accept; }
+            if (e.text == Key.LeftArrow) { root.step(-1); return accept; }
+            if (e.text == Key.RightArrow) { root.step(1); return accept; }
+            return reject;
+        }
+    }
+    if keys.has-focus: Rectangle {
+        border-color: Design.cpu; border-width: Design.focus-width; border-radius: root.border-radius;
+    }
+}
+
+export component Action inherits Hit {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> outline;
+    in property <bool> link;
+    in property <length> size: Design.body;
+    name: text;
+    width: 100px;
+    border-color: outline ? Design.outline : transparent;
+    border-width: outline ? 1px : 0px;
+    if primary: Rectangle {
+        border-radius: root.border-radius;
+        background: root.active ? (root.over ? Design.secondary : Design.ink) : Design.rule;
+    }
+    Label {
+        width: parent.width; text: root.text; height: parent.height;
+        font-size: root.size;
+        font-weight: root.selected || root.primary ? Design.semibold : Design.regular;
+        color: !root.active ? Design.muted : root.primary ? Design.paper : root.link ? Design.link : Design.ink;
+        horizontal-alignment: center;
+    }
+}
+
+export component Glyph inherits Path {
+    in property <string> shape;
+    in property <color> tone: Design.secondary;
+    width: 22px; height: 22px;
+    viewbox-width: 24; viewbox-height: 24;
+    stroke: tone; stroke-width: 1.55px;
+    stroke-line-join: round;
+    commands: shape;
+}
+
+export component Choices inherits Rectangle {
+    in property <[string]> options;
+    in property <int> current;
+    callback choose(int);
+    height: Design.button;
+    border-radius: Design.group-radius;
+    background: Design.hover;
+    for item[i] in root.options: Action {
+        width: root.width / root.options.length - Design.unit;
+        x: i * (self.width + Design.unit) + Design.unit / 2; y: Design.unit / 2;
+        height: root.height - Design.unit;
+        text: item; selected: i == root.current;
+        activate => { root.choose(i); }
+        step(s) => {root.choose(Math.mod(root.current + s + root.options.length,root.options.length));}
+    }
+}

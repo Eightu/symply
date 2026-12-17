@@ -8,7 +8,7 @@ pwsh -File benchmarks/measure.ps1 -Seconds 20 -Rounds 3 -Capture
 param(
     [ValidateRange(2, 600)][int] $Seconds = 20,
     [ValidateRange(1, 12)][int] $Rounds = 3,
-    [ValidateSet('egui','iced','slint')][string[]] $Framework = @('egui','iced','slint'),
+    [ValidateSet('egui','iced','slint','desktop')][string[]] $Framework = @('egui','iced','slint'),
     [ValidateSet('live','paused')][string[]] $Mode = @('live','paused'),
     [switch] $Capture,
     [string] $OutDir = (Join-Path $PSScriptRoot '../.artifacts/measure')
@@ -57,9 +57,13 @@ function Save-SymplyWindow([IntPtr]$Handle, [string]$Path) {
 }
 
 function Measure-SymplyProcess([string]$Name, [string]$State, [int]$Round) {
-    $exe = Get-Item (Join-Path $root "target/release/symply-$Name.exe")
+    $binary = if ($Name -eq 'desktop') { 'symply.exe' } else { "symply-$Name.exe" }
+    $exe = Get-Item (Join-Path $root "target/release/$binary")
     $options = @{FilePath=$exe.FullName; PassThru=$true; WindowStyle='Normal'}
-    if ($State -eq 'paused') { $options.ArgumentList = '--paused' }
+    $launchArgs = @()
+    if ($Name -eq 'desktop') { $launchArgs += '--exit-on-close' }
+    if ($State -eq 'paused') { $launchArgs += '--paused' }
+    if ($launchArgs.Count) { $options.ArgumentList = $launchArgs }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $proc = Start-Process @options
     try {

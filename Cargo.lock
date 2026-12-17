@@ -4350,6 +4350,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]
@@ -4579,6 +4580,18 @@ dependencies = [
  "skrifa 0.50.0",
  "yazi",
  "zeno",
+]
+
+[[package]]
+name = "symply"
+version = "0.1.0"
+dependencies = [
+ "clipboard-win",
+ "i-slint-backend-testing",
+ "png",
+ "raw-window-handle",
+ "slint",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

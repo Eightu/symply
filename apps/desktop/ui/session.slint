@@ -1,0 +1,56 @@
+export struct Reading {
+    cpu: int, gpu: int, watts: string, rpm: int, power: float
+}
+export struct Record {
+    clock: string, source: string, severity: string, event: string, origin: string,
+    apic: string, record-id: string, description: string
+}
+export global Session {
+    in-out property <int> page;
+    in-out property <bool> paused;
+    in-out property <bool> to-tray: true;
+    in-out property <bool> tray-ready;
+    callback close-mode(bool);
+    in-out property <int> interval: 1;
+    in-out property <int> metric;
+    in-out property <[Reading]> history;
+    in-out property <[int]> loads;
+    in-out property <string> trace;
+    in-out property <string> dashed;
+    in-out property <int> selected-core: -1;
+    in-out property <int> inspecting: -1;
+
+    in-out property <[Record]> events;
+    in-out property <int> period;
+    in-out property <int> category;
+    in-out property <int> level;
+    in-out property <int> event-index;
+    in-out property <bool> open-record;
+    in-out property <bool> show-raw;
+    in-out property <string> message;
+    in-out property <string> report;
+    in-out property <string> report-path;
+
+    in-out property <int> applied: 1;
+    in-out property <int> draft: 1;
+    in-out property <[int]> curve;
+    in-out property <bool> custom;
+    in-out property <bool> changed-profile;
+    in-out property <bool> can-restore;
+    in-out property <bool> editing;
+    in-out property <bool> confirm-apply;
+    out property <[string]> profiles: ["静音","均衡","性能"];
+
+    callback toggle-pause();
+    callback chart(int);
+    callback preference(int, int);
+    callback filter(int, int, int);
+    callback copy-record(int);
+    callback preview();
+    callback save-report();
+    callback preset(int);
+    callback adjust(int, int);
+    callback discard();
+    callback restore();
+    callback apply-profile();
+}

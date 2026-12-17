@@ -1,0 +1,228 @@
+import { Design, Hit, Action, Label, Small, Head, Rule, Glyph } from "system.slint";
+import { Session, Reading } from "session.slint";
+
+component Metric inherits Hit {
+    in property <int> index;
+    in property <string> value;
+    in property <string> unit;
+    in property <bool> compact;
+    in property <string> shape;
+    activate => { Session.chart(root.index < 2 ? 0 : root.index); }
+    Glyph { x: 10px; y: 6px; shape: root.shape; }
+    Label {
+        x: 40px; y: 4px; height: 26px; text: root.name;
+        font-size: root.compact ? Design.body : Design.nav; color: Design.secondary;
+    }
+    digits := Label {
+        x: 10px; y: 32px; text: root.value;
+        height: root.compact ? 48px : 60px;
+        font-family: Design.latin;
+        font-size: root.compact ? Design.number-small : Design.number;
+    }
+    Label {
+        x: digits.x + digits.width + 9px;
+        y: root.compact ? 51px : 58px;
+        height: 26px; text: root.unit; font-family: Design.latin;
+        color: Design.secondary; font-size: root.compact ? Design.nav : Design.suffix;
+    }
+}
+
+component Summary inherits Rectangle {
+    in property <bool> compact;
+    callback open;
+    Head { text: "稳定性"; }
+    Label {
+        x: 68px; y: 1px; height: 26px; text: "↗"; font-family: Design.latin; font-size: Design.suffix;
+    }
+    Label {
+        x: root.compact ? 92px : root.width - 100px; width: 100px; height: 28px;
+        color: Design.secondary; text: "过去 24 小时"; horizontal-alignment: right;
+    }
+    Label {
+        x: root.compact ? 204px : 0px; y: root.compact ? 0px : 36px;
+        height: root.compact ? 28px : 64px; text: "2"; font-family: Design.latin;
+        font-size: root.compact ? Design.count-small : Design.number;
+    }
+    Label {
+        x: root.compact ? 226px : 44px; y: root.compact ? 0px : 64px;
+        height: 28px; text: "条 WHEA 记录"; color: Design.secondary;
+    }
+    if !root.compact: Rule {y: 112px;}
+    for label[i] in ["已更正", "未更正"]: Rectangle {
+        x: root.compact ? 344px + i * 80px : 0px;
+        y: root.compact ? 0px : 112px + i * 40px;
+        width: root.compact ? 72px : root.width;
+        height: root.compact ? 28px : 40px;
+        Label { text: label; height: parent.height; }
+        Label { text: i == 0 ? "2" : "0"; width: parent.width; height: parent.height; horizontal-alignment: right; }
+        if !root.compact: Rule { y: parent.height - 1px; }
+    }
+    Action {
+        x: root.compact ? root.width - 94px : -8px;
+        y: root.compact ? -4px : 200px;
+        width: 94px; text: "查看记录  →"; link: true; activate => { root.open(); }
+    }
+}
+
+component Trend inherits Rectangle {
+    in property <length> plot-w: root.width - 48px;
+    in property <length> plot-h: root.height - 80px;
+    private property <int> index: Session.inspecting < 0 ? 60 : Session.inspecting;
+    private property <Reading> pick: Session.history[root.index];
+    private property <length> end-y: root.plot-h * (Session.metric == 0 ?
+        (90 - root.pick.cpu) / 60 : Session.metric == 2 ?
+        (80 - root.pick.power) / 80 : (5000 - root.pick.rpm) / 5000);
+    Head { text: Session.metric == 0 ? "温度趋势" : Session.metric == 2 ? "CPU 功耗趋势" : "风扇转速趋势"; }
+    if Session.metric == 0: Rectangle {
+        width: 176px; x: parent.width - self.width; y: 0px; height: 28px;
+        Rule { width: 28px; y: 13px; height: 2px; background: Design.cpu; }
+        Label { x: 36px; height: parent.height; text: "CPU"; font-family: Design.latin; }
+        for j in 3: Rule { x: 92px + j * 11px; width: 7px; y: 13px; height: 2px; background: Design.gpu; }
+        Label { x: 132px; height: parent.height; text: "GPU"; font-family: Design.latin; }
+    }
+    if Session.metric != 0: Action {
+        x: parent.width - 108px; y: -4px; width: 108px;
+        text: "返回温度趋势"; link: true; activate => { Session.chart(0); }
+    }
+    for i in 5: Rectangle {
+        x: 0px; y: 48px + root.plot-h * i / 4;
+        height: 1px; width: parent.width;
+        Rule { x: 40px; width: root.plot-w; }
+        Small {
+            y: -11px; width: 35px; horizontal-alignment: right;
+            text: Session.metric == 0 ? (90 - i*15) + "°" : Session.metric == 2 ? (80 - i*20) + " W" : (5000 - i*1250) + "";
+            font-family: Design.latin;
+        }
+    }
+    for i in 5: Small {
+        x: max(12px,min(root.width - 56px, 12px + root.plot-w * i/4));
+        y: root.height - 24px; width: 56px; horizontal-alignment: center;
+        text: i == 4 ? "现在" : "−" + (60 - i*15) + " s";
+    }
+    plot := Rectangle {
+        x: 40px; y: 48px; width: root.plot-w; height: root.plot-h;
+        Path {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            viewbox-width: 600; viewbox-height: 180; fit: fill;
+            stroke: Design.cpu; stroke-width: 2px; stroke-line-join: round;
+            commands: Session.trace;
+        }
+        if Session.metric == 0: Path {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            viewbox-width: 600; viewbox-height: 180; fit: fill;
+            stroke: Design.gpu; stroke-width: 2px;
+            commands: Session.dashed;
+        }
+        mark := Rectangle {
+            y: 0px; x: root.index * root.plot-w / 60; width: 1px; height: root.plot-h;
+            background: Session.inspecting >= 0 ? Design.outline : transparent;
+            Rectangle { x: -4px; y: root.end-y - 4px; width: 9px; height: 9px; border-radius: 5px; background: Design.cpu; }
+            if Session.metric == 0: Rectangle {
+                x: -4px; y: root.plot-h * ((90 - root.pick.gpu) / 60) - 4px;
+                width: 8px; height: 8px; background: Design.gpu;
+            }
+        }
+        if Session.inspecting >= 0: Rectangle {
+            x: max(0px,min(root.plot-w - self.width, mark.x - self.width/2)); y: -18px;
+            height: 30px; width: 224px; background: Design.ink; border-radius: 6px;
+            Small {
+                width: parent.width; height: parent.height; color: Design.paper; horizontal-alignment: center;
+                text: (root.index - 60) + " s     " + (Session.metric == 0 ?
+                    "CPU " + root.pick.cpu + " °C    GPU " + root.pick.gpu + " °C" :
+                    Session.metric == 2 ? root.pick.watts + " W" : root.pick.rpm + " RPM");
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            private property <bool> locked;
+            moved => { if (!self.locked) { Session.inspecting = max(0,min(60,round(self.mouse-x / self.width * 60))); } }
+            changed has-hover => { if (!self.has-hover && !self.locked) { Session.inspecting = -1; } }
+            clicked => {
+                self.locked = !self.locked;
+                Session.inspecting = self.locked ? max(0,min(60,round(self.mouse-x / self.width * 60))) : -1;
+            }
+        }
+    }
+}
+
+export component Overview inherits Rectangle {
+    callback records;
+    private property <bool> stack: root.width < 970px;
+    private property <bool> narrow: root.width < 770px;
+    private property <length> side: root.narrow ? 10px : Design.inset;
+    private property <length> band: root.narrow ? 208px : 132px;
+    private property <length> strip: root.narrow ? 226px : min(210px,root.height * 0.305);
+    private property <Reading> sample: Session.history[60];
+    for title[i] in ["CPU 温度","GPU 温度","CPU 功耗","风扇转速"]: Metric {
+        width: root.width / (root.narrow ? 2 : 4) - 12px;
+        height: root.stack ? 86px : 100px;
+        x: 2px + (root.narrow ? Math.mod(i,2) : i) * (self.width + 12px);
+        y: (root.band / (root.narrow ? 2 : 1) - self.height) / 2 + (root.narrow && i >= 2 ? root.band / 2 : 0px);
+        name: title; index: i; compact: root.stack;
+        unit: i < 2 ? "°C" : i == 2 ? "W" : "RPM";
+        value: i == 2 ? root.sample.watts : "" + (i == 0 ? root.sample.cpu : i == 1 ? root.sample.gpu : root.sample.rpm);
+        shape: [
+            "M5 5 H19 V19 H5 Z M9 1 V5 M15 1 V5 M1 9 H5 M1 15 H5 M19 9 H23 M19 15 H23 M9 19 V23 M15 19 V23",
+            "M2 5 H22 V19 H2 Z M10 12 A3 3 0 1 0 4 12 A3 3 0 1 0 10 12 M20 12 A3 3 0 1 0 14 12 A3 3 0 1 0 20 12",
+            "M14 1 L4 14 H12 L10 23 L20 10 H12 Z",
+            "M14 12 A2 2 0 1 0 10 12 A2 2 0 1 0 14 12 M10 11 C1 0 20 -2 16 5 Q12 7 13 10 M14 11 C26 6 24 24 18 20 Q17 14 13 14 M12 14 C8 27 -3 13 3 11 Q7 14 10 12"
+        ][i];
+    }
+    for i in (root.narrow ? 1 : 3): Rule {
+        width: 1px; height: root.band - 44px; x: (i+1) * root.width / (root.narrow ? 2 : 4); y: 22px;
+    }
+    Rule { y: root.band; x: root.side; width: root.width - 2 * root.side; }
+    trend := Trend {
+        x: root.side; y: root.band + Design.space;
+        width: root.stack ? root.width - root.side*2 : (root.width - 2*root.side - Design.section) * 0.67;
+        height: root.height - root.band - root.strip - (root.stack ? 94px : 32px);
+    }
+    Rule {
+        x: root.stack ? root.side : trend.x + trend.width + Design.space;
+        y: root.stack ? trend.y + trend.height + 10px : trend.y;
+        height: root.stack ? 1px : trend.height;
+        width: root.stack ? root.width - 2*root.side : 1px;
+    }
+    Summary {
+        compact: root.stack;
+        x: root.stack ? root.side : trend.x + trend.width + Design.section;
+        width: root.width - self.x - root.side;
+        y: root.stack ? root.height - root.strip - 42px : trend.y;
+        height: root.stack ? 32px : trend.height;
+        open => { root.records(); }
+    }
+    Rectangle {
+        x: root.side; y: root.height - root.strip;
+        width: parent.width - 2*root.side; height: root.strip;
+        Rule {}
+        Head { y: 12px; text: "核心负载"; }
+        Label {
+            x: 90px; y: 16px; width: parent.width - 260px; color: Design.secondary;
+            text: Session.selected-core < 0 ? "" :
+                "CPU " + Session.selected-core + "    " + Session.loads[Session.selected-core] + "%    ·    再次选择取消";
+        }
+        Label {
+            x: parent.width - 164px; y: 16px; width: 164px; horizontal-alignment: right;
+            text: "32 个逻辑处理器"; color: Design.secondary;
+        }
+        for load[i] in Session.loads: Hit {
+            width: parent.width / (root.narrow ? 16 : 32);
+            height: (parent.height - 54px) / (root.narrow ? 2 : 1);
+            x: self.width * (root.narrow ? Math.mod(i,16) : i);
+            y: 46px + (root.narrow && i >= 16 ? self.height : 0px);
+            name: "CPU " + i + " 负载 " + load + "%";
+            selected: Session.selected-core == i;
+            step(s) => { Session.selected-core = Math.mod((Session.selected-core < 0 ? i : Session.selected-core) + s + 32,32); }
+            activate => { Session.selected-core = Session.selected-core == i ? -1 : i; }
+            Rectangle {
+                width: min(8px,parent.width/4); height: (parent.height - 32px)*load/100;
+                y: parent.height - self.height - 28px; x: (parent.width - self.width)/2;
+                border-radius: self.width/2; background: Design.load;
+            }
+            Small {
+                width: parent.width; y: parent.height - 26px; horizontal-alignment: center;
+                text: parent.over || parent.selected || Math.mod(i,4) == 0 ? "" + i : "";
+            }
+        }
+    }
+}
