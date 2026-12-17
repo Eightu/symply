@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/sim", "prototypes/egui", "prototypes/iced", "prototypes/slint"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = 2
+strip = "symbols"

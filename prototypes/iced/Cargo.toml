@@ -1,0 +1,10 @@
+[package]
+name = "symply-iced"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+symply-sim = { path = "../../crates/sim" }
+iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "canvas", "thread-pool", "crisp"] }
