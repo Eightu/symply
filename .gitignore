@@ -1,0 +1,8 @@
+/target/
+/.artifacts/
+/.tools/
+*.pdb
+*.log
+*.exe
+.vs/
+.idea/
