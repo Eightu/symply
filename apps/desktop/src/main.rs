@@ -10,6 +10,12 @@ slint::slint! {
 #[cfg(windows)]
 mod desktop;
 mod events;
+#[cfg(windows)]
+mod gpu;
+#[cfg(windows)]
+mod nvml;
+#[cfg(windows)]
+mod probe;
 mod simulation;
 mod telemetry;
 #[cfg(test)]
@@ -103,6 +109,7 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
             s.set_dashed("".into());
         }
         s.invoke_reload(demo_before);
+        s.invoke_gpu_sync();
         if !cfg!(test) && save_mode(mode).is_err() {
             s.set_message("无法保存监控偏好".into());
         }
@@ -149,6 +156,14 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
 
 fn main() -> Result<(), slint::PlatformError> {
     #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == probe::ARG)
+    {
+        probe::serve();
+        return Ok(());
+    }
+    #[cfg(windows)]
     let Some(_instance) = desktop::Instance::claim()? else {
         return Ok(());
     };
@@ -165,8 +180,12 @@ fn main() -> Result<(), slint::PlatformError> {
         Some("watch") => 2,
         _ => 1,
     });
+    let gpu = data_dir().and_then(|dir| std::fs::read_to_string(dir.join("gpu.txt")).ok());
+    session.set_gpu_enabled(gpu.as_deref() == Some("on"));
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
+            "--gpu" => session.set_gpu_enabled(true),
+            "--no-gpu" => session.set_gpu_enabled(false),
             "--demo" => session.set_mode(0),
             "--live" => session.set_mode(1),
             "--watch" => session.set_mode(2),
@@ -187,7 +206,12 @@ fn main() -> Result<(), slint::PlatformError> {
     let _refresh = bind(&app);
     events::bind(&app);
     #[cfg(windows)]
-    return desktop::run(&app, _refresh);
+    {
+        let shutdown = gpu::bind(&app);
+        let result = desktop::run(&app, _refresh);
+        shutdown();
+        result
+    }
     #[cfg(not(windows))]
     app.run()
 }

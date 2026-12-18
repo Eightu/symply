@@ -4589,6 +4589,7 @@ dependencies = [
  "chrono",
  "clipboard-win",
  "i-slint-backend-testing",
+ "libloading",
  "png",
  "raw-window-handle",
  "roxmltree",

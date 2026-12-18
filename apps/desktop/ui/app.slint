@@ -91,6 +91,7 @@ export component AppWindow inherits Window {
     function go(i: int) {
         if (Session.page != i) {
             Session.page = i;
+            Session.gpu-sync();
             if (i == 0 && !Session.live) { Session.chart(Session.metric); }
             body.content-y = 0px;
             Session.message = "";

@@ -6,46 +6,77 @@ export component Monitor inherits Rectangle {
     Rectangle {
         x: Design.pad; y: Design.pad;
         width: parent.width - 2*Design.pad; height: parent.height - 2*Design.pad;
-        Head { text: "硬件稳定性"; height: 36px; font-size: Design.title; }
-        Small { x: 168px; y: 10px; text: "Windows  ·  WHEA-Logger"; }
+        for caption[i] in ["GPU 温度", "GPU 功耗"]: Rectangle {
+            x: i * parent.width / 4; y: 0px; width: parent.width / 4; height: 76px;
+            Label { text: caption; color: Design.secondary; }
+            value := Label {
+                y: Design.pad; height: Design.header; font-size: Design.number-small;
+                font-family: Design.latin; text: i == 0 ? Session.gpu-temperature : Session.gpu-power;
+            }
+            Small {
+                x: value.width + Design.gap; y: 44px; font-size: Design.nav;
+                font-family: Design.latin; text: i == 0 ? "°C" : "W";
+            }
+        }
+        Rule { x: parent.width / 2; height: 72px; width: 1px; }
+        Rectangle {
+            x: (parent.width + Design.section) / 2; y: 0px; width: parent.width - self.x; height: 76px;
+            Head { text: Session.gpu-name; width: parent.width; font-size: Design.nav; }
+            Small {
+                y: 42px; width: parent.width - (Session.gpu-failed ? 156px : 96px);
+                text: Session.gpu-status;
+                color: Session.gpu-failed ? Design.notice : Design.secondary;
+            }
+            if Session.gpu-failed: Action {
+                x: parent.width - 152px; y: 34px; width: 60px; link: true;
+                text: "重试"; activate => { Session.gpu-sync(); }
+            }
+            Action {
+                x: parent.width - 88px; y: 34px; width: 88px; outline: true;
+                text: Session.gpu-enabled ? "停止采样" : "开启采样";
+                activate => { Session.gpu-toggle(); }
+            }
+        }
+        Rule { y: 88px; }
+        Head { y: 104px; text: "硬件稳定性"; height: Design.button; }
+        Small { x: 128px; y: 111px; text: "Windows  ·  WHEA-Logger"; }
         Action {
-            x: parent.width - 96px; width: 96px; text: "刷新"; active: Session.listener != "连接中"; outline: true;
+            x: parent.width - 96px; y: 104px; width: 96px; text: "刷新"; active: Session.listener != "连接中"; outline: true;
             activate => { Session.reload(false); }
         }
-        Rule { y: 58px; }
         for period[i] in ["过去 24 小时", "过去 7 天"]: Rectangle {
             x: i * (parent.width + Design.section) / 2;
             width: (parent.width - Design.section) / 2;
-            y: 80px; height: 174px;
-            Head { text: period; }
+            y: 152px; height: 156px;
+            Label { text: period; color: Design.secondary; }
             Action {
                 x: parent.width - 92px; width: 96px; y: -4px;
                 text: "查看记录  →"; link: true; activate => { root.records(i == 0 ? 0 : 2); }
             }
             Label {
-                y: 32px; height: 64px; text: Session.counts[i*4];
+                y: 24px; height: 56px; text: Session.counts[i*4];
                 font-family: Design.latin; font-size: Design.number;
             }
             for name[j] in ["已更正","未更正","未分类"]: Rectangle {
-                x: j * parent.width / 3; width: parent.width / 3; y: 108px; height: 60px;
+                x: j * parent.width / 3; width: parent.width / 3; y: 88px; height: 60px;
                 Small { text: name; }
                 Label { y: 24px; text: Session.counts[i*4+j+1]; font-size: Design.heading; }
             }
         }
-        Rule { x: parent.width / 2; y: 80px; height: 164px; width: 1px; }
-        Rule { y: 266px; }
-        Head { y: 284px; text: "最近记录"; }
+        Rule { x: parent.width / 2; y: 152px; height: 138px; width: 1px; }
+        Rule { y: 308px; }
+        Head { y: 324px; text: "最近记录"; }
         Small {
-            y: 288px; width: parent.width; horizontal-alignment: right;
+            y: 328px; width: parent.width; horizontal-alignment: right;
             text: Session.home-status != "" ? Session.home-status : "过去 7 天   ·   本地时间";
             color: Session.home-status != "" ? Design.notice : Design.muted;
         }
         if Session.recent.length == 0: Label {
-            y: 372px; width: parent.width; horizontal-alignment: center; color: Design.secondary;
+            y: 408px; width: parent.width; horizontal-alignment: center; color: Design.secondary;
             text: Session.home-status == "" ? "过去 7 天没有 WHEA 记录" : "暂无可显示的记录";
         }
         for row[i] in Session.recent: Rectangle {
-            width: parent.width; y: 326px + i*42px; height: 42px;
+            width: parent.width; y: 364px + i*40px; height: 40px;
             Label { y: 9px; text: row.short-time; color: Design.secondary; }
             Label { x: parent.width * 0.28; y: 9px; text: row.source; }
             Label { x: parent.width * 0.44; y: 9px; text: row.severity; }
@@ -54,7 +85,7 @@ export component Monitor inherits Rectangle {
                 y: 9px; width: parent.width; horizontal-alignment: right;
                 text: row.apic == "—" ? "—" : "APIC " + row.apic;
             }
-            Rule { y: 41px; }
+            Rule { y: 39px; }
         }
     }
 }

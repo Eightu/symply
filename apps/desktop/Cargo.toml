@@ -12,6 +12,7 @@ slint = { version = "=1.19.1", default-features = false, features = ["std", "bac
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5.5"
+libloading = "0.8.9"
 raw-window-handle = "0.6"
 slint = { version = "=1.19.1", default-features = false, features = ["raw-window-handle-06"] }
 windows-sys = { version = "0.61", features = [

@@ -221,6 +221,56 @@ fn export_design_previews() {
     save("medium-home");
     resize(window, 640., 480., 1.5);
     save("compact-home");
+    // Synthetic readings only. Never bind the native log or GPU providers here.
+    let s = app.global::<Session>();
+    s.set_mode(1);
+    s.set_listener("监听中".into());
+    s.set_counts(telemetry::model(vec!["0".into(); 8]));
+    s.set_recent(Default::default());
+    s.set_gpu_name("NVIDIA GeForce RTX Laptop GPU".into());
+    s.set_gpu_enabled(true);
+    s.set_gpu_temperature("58".into());
+    s.set_gpu_power("127.6".into());
+    s.set_gpu_status("只读  ·  每秒更新".into());
+    save("compact-gpu");
+    resize(window, 1080., 720., 1.);
+    for (theme, label) in [(1, "light"), (2, "dark")] {
+        app.global::<Design>().set_appearance(theme);
+        save(&format!("{label}-gpu"));
+    }
+    app.hide().unwrap();
+}
+
+#[test]
+fn gpu_readings_stay_above_the_whea_section() {
+    let app = render_preview();
+    let s = app.global::<Session>();
+    s.set_mode(1);
+    s.set_gpu_enabled(true);
+    let window = app.window();
+    for (width, scale) in [(640., 1.5), (800., 1.25), (1080., 1.)] {
+        resize(window, width, 600., scale);
+        for theme in [1, 2] {
+            app.global::<Design>().set_appearance(theme);
+            s.set_gpu_temperature("—".into());
+            s.set_gpu_power("—".into());
+            let before = window.take_snapshot().unwrap();
+            s.set_gpu_temperature("65".into());
+            s.set_gpu_power("127.6".into());
+            let after = window.take_snapshot().unwrap();
+            let mut changed = [false; 2];
+            let w = before.width() as usize;
+            for (i, (old, new)) in before.as_slice().iter().zip(after.as_slice()).enumerate() {
+                if old != new {
+                    let y = (i / w) as f32 / scale;
+                    assert!((92.0..150.0).contains(&y), "GPU row moved to {y}");
+                    assert!(i % w < w / 2);
+                    changed[usize::from(i % w > w / 4)] = true;
+                }
+            }
+            assert_eq!(changed, [true, true]);
+        }
+    }
     app.hide().unwrap();
 }
 

@@ -11,6 +11,15 @@ export global Session {
     out property <bool> live: mode != 0;
     in-out property <bool> foreground: true;
     in-out property <int> epoch;
+    in-out property <bool> gpu-enabled;
+    in-out property <bool> gpu-failed;
+    in-out property <int> gpu-epoch;
+    in-out property <string> gpu-name: "NVIDIA GPU";
+    in-out property <string> gpu-status: "开启后可能唤醒独显";
+    in-out property <string> gpu-temperature: "—";
+    in-out property <string> gpu-power: "—";
+    callback gpu-toggle();
+    callback gpu-sync();
     in-out property <bool> unseen;
     in-out property <string> listener;
     in-out property <string> event-status;
