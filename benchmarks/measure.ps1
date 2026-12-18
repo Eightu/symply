@@ -61,7 +61,7 @@ function Measure-SymplyProcess([string]$Name, [string]$State, [int]$Round) {
     $exe = Get-Item (Join-Path $root "target/release/$binary")
     $options = @{FilePath=$exe.FullName; PassThru=$true; WindowStyle='Normal'}
     $launchArgs = @()
-    if ($Name -eq 'desktop') { $launchArgs += '--exit-on-close' }
+    if ($Name -eq 'desktop') { $launchArgs += '--exit-on-close','--demo' }
     if ($State -eq 'paused') { $launchArgs += '--paused' }
     if ($launchArgs.Count) { $options.ArgumentList = $launchArgs }
     $clock = [Diagnostics.Stopwatch]::StartNew()
