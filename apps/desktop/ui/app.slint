@@ -1,5 +1,6 @@
 import { Design, Label, Hit, Action, Small } from "system.slint";
 import { Session } from "session.slint";
+import { Monitor } from "monitor.slint";
 import { Overview } from "overview.slint";
 import { Stability } from "stability.slint";
 import { Tuning } from "tuning.slint";
@@ -35,7 +36,7 @@ export component AppWindow inherits Window {
     background: @linear-gradient(110deg, Design.cool, Design.pearl);
     private property <length> margin: root.width < Design.compact-width ? Design.gap : Design.inset;
     private property <length> tab: min(Design.tab-width, (root.width - 280px) / 4);
-    private property <length> content-h: max(body.height, Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
+    private property <length> content-h: max(body.height, Session.live && Session.page == 0 ? 600px : Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
         : Session.page == 1 ? 564px : Session.page == 2 ? (root.width < 900px ? 904px : 580px) : 604px);
     Rectangle {
         background: @linear-gradient(180deg, Design.warm.transparentize(1) 38%, Design.warm 94%);
@@ -63,7 +64,7 @@ export component AppWindow inherits Window {
     }
     if root.show-status: Label {
         x: root.width - root.controls - 90px; width: 80px; height: Design.header;
-        text: "模拟数据"; color: Design.secondary;
+        text: Session.live ? "本机监控" : "模拟数据"; color: Design.secondary;
     }
 
     if root.integrated: Rectangle {
@@ -90,7 +91,7 @@ export component AppWindow inherits Window {
     function go(i: int) {
         if (Session.page != i) {
             Session.page = i;
-            if (i == 0) { Session.chart(Session.metric); }
+            if (i == 0 && !Session.live) { Session.chart(Session.metric); }
             body.content-y = 0px;
             Session.message = "";
             Session.report = "";
@@ -109,12 +110,20 @@ export component AppWindow inherits Window {
             width: parent.width - 2px; height: parent.height - 2px;
             content-height: root.content-h; content-width: self.width;
             interactive: self.content-height > self.height;
-            if Session.page == 0: Overview {
+            if Session.page == 0 && Session.live: Monitor {
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
+                records(p) => {Session.filter(p,0,0); root.go(1);}
+            }
+            if Session.page == 0 && !Session.live: Overview {
                 x: 0px; y: 0px; width: body.width; height: root.content-h;
                 records => {Session.filter(0,0,0); root.go(1);}
             }
             if Session.page == 1: Stability { x: 0px; y: 0px; width: body.width; height: root.content-h; }
-            if Session.page == 2: Tuning { x: 0px; y: 0px; width: body.width; height: root.content-h; }
+            if Session.page == 2 && Session.live: Label {
+                width: parent.width; y: 140px; horizontal-alignment: center;
+                text: "本机监控为只读模式。可在设置中切换到模拟数据体验调校。";
+            }
+            if Session.page == 2 && !Session.live: Tuning { x: 0px; y: 0px; width: body.width; height: root.content-h; }
             if Session.page == 3: Settings { x: 0px; y: 0px; width: body.width; height: root.content-h; }
         }
         if root.content-h > body.height: Rectangle {
@@ -127,10 +136,11 @@ export component AppWindow inherits Window {
         x: Design.pad; y: root.height - Design.footer; height: Design.footer;
         width: root.width - 200px; color: Design.secondary;
         text: Session.message != "" ? Session.message :
+            Session.live ? "本机 WHEA  ·  " + Session.listener + (Session.mode == 2 ? "  ·  后台监听已启用" : "  ·  隐藏后暂停") :
             Session.page == 0 && Session.paused ? "显示已暂停  ·  仅供演示" :
             Session.page == 2 && Session.changed-profile ? "仅供演示  ·  尚未应用" : "仅供演示";
     }
-    if Session.page == 0: Hit {
+    if Session.page == 0 && !Session.live: Hit {
         x: root.width - 110px; width: 94px; height: 32px; y: root.height - 36px;
         name: Session.paused ? "继续显示" : "暂停显示";
         activate => { Session.toggle-pause(); }
@@ -144,8 +154,8 @@ export component AppWindow inherits Window {
             commands: Session.paused ? "M2 0 L12 6 L2 12 Z" : "M1 0 H4 V12 H1 Z M8 0 H11 V12 H8 Z";
         }
     }
-    if Session.page != 0: Small {
+    if Session.page != 0 || Session.live: Small {
         x: root.width - 145px; width: 120px; y: root.height - Design.footer; height: Design.footer;
-        horizontal-alignment: right; text: Session.page == 1 ? "只读" : "模拟设备";
+        horizontal-alignment: right; text: Session.live || Session.page == 1 ? "只读" : "模拟设备";
     }
 }

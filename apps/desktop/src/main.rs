@@ -16,6 +16,8 @@ mod telemetry;
 mod ui_tests;
 #[cfg(test)]
 mod visual_tests;
+#[cfg(windows)]
+mod whea;
 #[cfg(test)]
 use std::cell::RefCell;
 
@@ -54,10 +56,57 @@ fn save_preferences(theme: i32, seconds: i32, tray: bool) -> std::io::Result<()>
     )
 }
 
+fn save_mode(mode: i32) -> std::io::Result<()> {
+    let dir = data_dir().ok_or_else(|| std::io::Error::other("missing app data directory"))?;
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(
+        dir.join("source.txt"),
+        ["demo", "live", "watch"][mode as usize],
+    )
+}
+
 fn bind(app: &AppWindow) -> Rc<Timer> {
     let s = app.global::<Session>();
     let timer = Rc::new(Timer::default());
-    simulation::bind(app, &timer);
+    if !s.get_live() {
+        simulation::bind(app, &timer);
+    }
+    let t = timer.clone();
+    let w = app.as_weak();
+    s.on_source(move |mode| {
+        let app = w.unwrap();
+        let s = app.global::<Session>();
+        if mode == s.get_mode() || !(0..=2).contains(&mode) || (!cfg!(windows) && mode != 0) {
+            return;
+        }
+        let demo_before = !s.get_live();
+        s.set_mode(mode);
+        s.set_period(0);
+        s.set_level(0);
+        s.set_category(0);
+        s.set_report("".into());
+        s.set_report_path("".into());
+        s.set_confirm_apply(false);
+        s.set_inspecting(-1);
+        s.set_selected_core(-1);
+        s.set_metric(0);
+        s.set_editing(false);
+        s.set_changed_profile(false);
+        s.set_message("".into());
+        t.stop();
+        if mode == 0 {
+            simulation::bind(&app, &t);
+        } else {
+            s.set_history(Default::default());
+            s.set_loads(Default::default());
+            s.set_trace("".into());
+            s.set_dashed("".into());
+        }
+        s.invoke_reload(demo_before);
+        if !cfg!(test) && save_mode(mode).is_err() {
+            s.set_message("无法保存监控偏好".into());
+        }
+    });
     let w = app.as_weak();
     s.on_close_mode(move |tray| {
         let app = w.unwrap();
@@ -82,7 +131,7 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
         if interval != s.get_interval() {
             s.set_interval(interval);
             refresh.set_interval(Duration::from_secs(interval as u64));
-            if s.get_paused() {
+            if s.get_paused() || s.get_live() {
                 refresh.stop();
             }
         }
@@ -110,8 +159,17 @@ fn main() -> Result<(), slint::PlatformError> {
     let (mut theme, interval, tray) = preferences();
     session.set_to_tray(tray);
     session.set_interval(interval);
+    let mode = data_dir().and_then(|d| std::fs::read_to_string(d.join("source.txt")).ok());
+    session.set_mode(match mode.as_deref() {
+        Some("demo") => 0,
+        Some("watch") => 2,
+        _ => 1,
+    });
     for arg in std::env::args().skip(1) {
         match arg.as_str() {
+            "--demo" => session.set_mode(0),
+            "--live" => session.set_mode(1),
+            "--watch" => session.set_mode(2),
             "--light" => theme = 1,
             "--dark" => theme = 2,
             "--system" => theme = 0,
@@ -121,6 +179,9 @@ fn main() -> Result<(), slint::PlatformError> {
             "--settings" => session.set_page(3),
             _ => (),
         }
+    }
+    if !cfg!(windows) {
+        session.set_mode(0);
     }
     app.global::<Design>().set_appearance(theme);
     let _refresh = bind(&app);

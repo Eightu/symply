@@ -1,0 +1,60 @@
+import { Design, Head, Label, Small, Action, Rule } from "system.slint";
+import { Session } from "session.slint";
+
+export component Monitor inherits Rectangle {
+    callback records(int);
+    Rectangle {
+        x: Design.pad; y: Design.pad;
+        width: parent.width - 2*Design.pad; height: parent.height - 2*Design.pad;
+        Head { text: "硬件稳定性"; height: 36px; font-size: Design.title; }
+        Small { x: 168px; y: 10px; text: "Windows  ·  WHEA-Logger"; }
+        Action {
+            x: parent.width - 96px; width: 96px; text: "刷新"; active: Session.listener != "连接中"; outline: true;
+            activate => { Session.reload(false); }
+        }
+        Rule { y: 58px; }
+        for period[i] in ["过去 24 小时", "过去 7 天"]: Rectangle {
+            x: i * (parent.width + Design.section) / 2;
+            width: (parent.width - Design.section) / 2;
+            y: 80px; height: 174px;
+            Head { text: period; }
+            Action {
+                x: parent.width - 92px; width: 96px; y: -4px;
+                text: "查看记录  →"; link: true; activate => { root.records(i == 0 ? 0 : 2); }
+            }
+            Label {
+                y: 32px; height: 64px; text: Session.counts[i*4];
+                font-family: Design.latin; font-size: Design.number;
+            }
+            for name[j] in ["已更正","未更正","未分类"]: Rectangle {
+                x: j * parent.width / 3; width: parent.width / 3; y: 108px; height: 60px;
+                Small { text: name; }
+                Label { y: 24px; text: Session.counts[i*4+j+1]; font-size: Design.heading; }
+            }
+        }
+        Rule { x: parent.width / 2; y: 80px; height: 164px; width: 1px; }
+        Rule { y: 266px; }
+        Head { y: 284px; text: "最近记录"; }
+        Small {
+            y: 288px; width: parent.width; horizontal-alignment: right;
+            text: Session.home-status != "" ? Session.home-status : "过去 7 天   ·   本地时间";
+            color: Session.home-status != "" ? Design.notice : Design.muted;
+        }
+        if Session.recent.length == 0: Label {
+            y: 372px; width: parent.width; horizontal-alignment: center; color: Design.secondary;
+            text: Session.home-status == "" ? "过去 7 天没有 WHEA 记录" : "暂无可显示的记录";
+        }
+        for row[i] in Session.recent: Rectangle {
+            width: parent.width; y: 326px + i*42px; height: 42px;
+            Label { y: 9px; text: row.short-time; color: Design.secondary; }
+            Label { x: parent.width * 0.28; y: 9px; text: row.source; }
+            Label { x: parent.width * 0.44; y: 9px; text: row.severity; }
+            Label { x: parent.width * 0.62; y: 9px; text: "事件 " + row.event; color: Design.secondary; }
+            Label {
+                y: 9px; width: parent.width; horizontal-alignment: right;
+                text: row.apic == "—" ? "—" : "APIC " + row.apic;
+            }
+            Rule { y: 41px; }
+        }
+    }
+}

@@ -2,11 +2,23 @@ export struct Reading {
     cpu: int, gpu: int, watts: string, rpm: int, power: float
 }
 export struct Record {
-    clock: string, source: string, severity: string, event: string, origin: string,
+    clock: string, short-time: string, source: string, severity: string, event: string, origin: string,
     apic: string, record-id: string, description: string
 }
 export global Session {
     in-out property <int> page;
+    in-out property <int> mode;
+    out property <bool> live: mode != 0;
+    in-out property <bool> foreground: true;
+    in-out property <int> epoch;
+    in-out property <bool> unseen;
+    in-out property <string> listener;
+    in-out property <string> event-status;
+    in-out property <string> home-status;
+    in-out property <[string]> counts;
+    in-out property <[Record]> recent;
+    callback reload(bool);
+    callback source(int);
     in-out property <bool> paused;
     in-out property <bool> to-tray: true;
     in-out property <bool> tray-ready;

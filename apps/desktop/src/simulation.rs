@@ -157,6 +157,9 @@ pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
         move || {
             let Some(app) = w.upgrade() else { return };
             let s = app.global::<Session>();
+            if s.get_live() {
+                return;
+            }
             let mut d = state.borrow_mut();
             d.advance(s.get_interval() as u64);
             if s.get_page() == 0 {
@@ -172,6 +175,9 @@ pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
     s.on_toggle_pause(move || {
         let app = w.unwrap();
         let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
         s.set_paused(!s.get_paused());
         if s.get_paused() {
             t.stop()
@@ -184,6 +190,9 @@ pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
     s.on_chart(move |metric| {
         let app = w.unwrap();
         let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
         s.set_metric(metric);
         s.set_inspecting(-1);
         state.borrow().render(&s);
@@ -192,6 +201,9 @@ pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
     let edit = move |op: fn(&mut Demo, usize, i32), i: usize, value: i32| {
         let app = w.unwrap();
         let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
         let mut d = demo.borrow_mut();
         op(&mut d, i, value);
         d.sync_profile(&s);
@@ -212,6 +224,9 @@ pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
     s.on_apply_profile(move || {
         let app = w.unwrap();
         let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
         if s.get_changed_profile() && s.get_confirm_apply() {
             edit(|d, _, _| d.apply(), 0, 0);
             s.set_message("已应用到模拟设备".into());

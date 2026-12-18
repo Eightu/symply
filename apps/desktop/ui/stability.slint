@@ -42,13 +42,13 @@ component Detail inherits Rectangle {
         x: 0px; y: 48px + 34px*i; width: parent.width; height: 34px;
         Label { text: key; color: Design.secondary; }
         Label {
-            x: parent.width * 0.45; width: parent.width * 0.55;
+            x: Session.live ? min(parent.width * 0.45, parent.width - 212px) : parent.width * 0.45; width: parent.width - self.x;
             text: [root.record.clock,root.record.origin,root.record.event,root.record.severity,root.record.apic,
-                root.record.apic == "—" ? "不适用" : "无法关联"][i];
+                root.record.apic == "—" ? "无标识" : "无法关联"][i];
         }
     }
     Rule { y: 252px; }
-    Label { y: 268px; color: Design.notice; text: root.record.description; }
+    Label { y: 268px; color: Design.notice; width: parent.width; text: root.record.description; }
     Action {
         x: -6px; y: 300px; width: 116px;
         text: (Session.show-raw ? "−    " : "+    ") + "原始字段";
@@ -70,30 +70,35 @@ component EventList inherits Rectangle {
         text: name; color: Design.secondary;
     }
     Rule {y: 36px;}
-    for event[i] in Session.events: Hit {
-        y: 36px + 44px*i; height: 44px; width: parent.width; border-radius: 0px;
-        selected: Session.event-index == i;
-        name: event.clock + " " + event.severity + "事件 " + event.event;
-        activate => {
-            Session.event-index = i;
-            Session.open-record = true;
-            Session.show-raw = false;
-            Session.message = "";
+    Flickable {
+        y: 36px; width: parent.width; height: parent.height - 78px;
+        content-width: self.width; content-height: max(self.height,Session.events.length * 44px);
+        interactive: self.content-height > self.height;
+        for event[i] in Session.events: Hit {
+            y: 44px*i; height: 44px; width: parent.width; border-radius: 0px;
+            selected: Session.event-index == i;
+            name: event.clock + " " + event.severity + "事件 " + event.event;
+            activate => {
+                Session.event-index = i;
+                Session.open-record = true;
+                Session.show-raw = false;
+                Session.message = "";
+            }
+            if Session.event-index == i: Rectangle {
+                x: 0px; y: 0px; width: 3px; background: Design.ink;
+            }
+            Label { x: parent.width * 0.04; y: 11px; text: event.short-time; }
+            Label { x: parent.width * 0.32; y: 11px; text: event.source; }
+            Rectangle {
+                x: parent.width * 0.56; y: 16px; width: 12px; height: 12px;
+                border-width: 1.5px; border-radius: 6px; border-color: Design.notice;
+            }
+            Label { x: parent.width * 0.56 + 19px; y: 11px; text: event.severity; }
+            Label { x: parent.width * 0.81; y: 11px; text: event.event; }
+            Rule { y: 43px; }
         }
-        if Session.event-index == i: Rectangle {
-            x: 0px; y: 0px; width: 3px; background: Design.ink;
-        }
-        Label { x: parent.width * 0.04; y: 11px; text: event.clock; }
-        Label { x: parent.width * 0.32; y: 11px; text: event.source; }
-        Rectangle {
-            x: parent.width * 0.56; y: 16px; width: 12px; height: 12px;
-            border-width: 1.5px; border-radius: 6px; border-color: Design.notice;
-        }
-        Label { x: parent.width * 0.56 + 19px; y: 11px; text: event.severity; }
-        Label { x: parent.width * 0.81; y: 11px; text: event.event; }
-        Rule { y: 43px; }
     }
-    Small { x: 4px; y: parent.height - 32px; text: "共 " + Session.events.length + " 条  ·  模拟时间 15:00"; }
+    Small { x: 4px; y: parent.height - 32px; text: "共 " + Session.events.length + " 条  ·  " + (Session.live ? "本地时间" : "模拟时间 15:00"); }
 }
 
 export component Stability inherits Rectangle {
@@ -103,7 +108,15 @@ export component Stability inherits Rectangle {
     if Session.report == "": Rectangle {
         x: root.pad; y: Design.pad; width: root.width - 2*root.pad; height: root.height - Design.section;
         Head { text: "稳定性"; height: 36px; font-size: Design.title; }
-        Label { x: 96px; y: 10px; text: Session.events.length + " 条记录"; color: Design.secondary; }
+        Label {
+            x: 96px; y: 10px; width: parent.width - 306px;
+            text: Session.event-status == "" ? Session.events.length + " 条记录" : Session.event-status;
+            color: Session.event-status == "" ? Design.secondary : Design.notice;
+        }
+        if Session.live: Action {
+            x: parent.width - 192px; width: 72px; text: "刷新"; active: Session.listener != "连接中"; link: true;
+            activate => { Session.reload(false); }
+        }
         Action {
             x: parent.width - 108px; width: 108px; text: "↓  导出摘要";
             outline: true; active: Session.events.length > 0;
@@ -117,12 +130,12 @@ export component Stability inherits Rectangle {
         }
         FilterButton {
             x: 152px; y: 62px; width: 124px; current: Session.category;
-            options: ["全部来源","处理器","设备"];
+            options: ["全部来源","处理器","设备","内存","其他"];
             choose(i) => {Session.filter(Session.period,i,Session.level);}
         }
         FilterButton {
             x: 284px; y: 62px; width: 120px; current: Session.level;
-            options: ["全部等级","已更正","未更正"];
+            options: ["全部等级","已更正","未更正","未分类"];
             choose(i) => {Session.filter(Session.period,Session.category,i);}
         }
         Action {
@@ -133,7 +146,7 @@ export component Stability inherits Rectangle {
         Rule {y: 106px;}
         if Session.events.length == 0: Label {
             y: 166px; width: parent.width; horizontal-alignment: center;
-            text: "所选范围内没有匹配的模拟记录";
+            text: !Session.live ? "所选范围内没有匹配的模拟记录" : Session.event-status != "" ? Session.event-status : "所选范围内没有匹配的 WHEA 记录";
         }
         if Session.events.length > 0 && (!root.narrow || !Session.open-record): EventList {
             x: 0px; y: 128px; height: parent.height - 128px;
@@ -152,10 +165,14 @@ export component Stability inherits Rectangle {
         x: root.pad; y: Design.pad; width: parent.width - 2*root.pad; height: parent.height - 48px;
         Head { text: "导出预览"; }
         Rule { y: 44px; }
-        Label { y: 64px; width: parent.width; height: 268px; wrap: word-wrap; vertical-alignment: top; text: Session.report; }
+        Flickable {
+            y: 64px; width: parent.width; height: parent.height - 184px;
+            content-width: self.width; content-height: max(self.height,preview.preferred-height);
+            preview := Label { width: parent.width; height: self.preferred-height; wrap: word-wrap; vertical-alignment: top; text: Session.report; }
+        }
         Small {
             y: parent.height - 110px; width: parent.width; height: 56px; wrap: word-wrap;
-            text: Session.report-path == "" ? "仅保存模拟记录到本机 %LOCALAPPDATA%\\Symply\\reports" : "已保存  " + Session.report-path;
+            text: Session.report-path == "" ? "仅保存当前摘要到本机 %LOCALAPPDATA%\\Symply\\reports" : "已保存  " + Session.report-path;
         }
         Action { y: parent.height - 36px; text: "返回列表"; outline: true; activate => {Session.report = "";} }
         Action {
