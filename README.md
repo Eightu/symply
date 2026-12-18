@@ -2,7 +2,7 @@
 
 A lightweight Windows laptop control center and hardware diagnostics project in Rust.
 
-The [desktop app](apps/desktop) uses Rust and Slint's software renderer. On Windows, the Chinese-language preview reads local WHEA hardware error events from the System log. It works offline and installs no drivers or services. The live overview shows CPU package power on supported Windows systems and can read NVIDIA GPU temperature and power from the installed driver. CPU temperature, fan readings and tuning are still limited to **demo mode**, shown below.
+The [desktop app](apps/desktop) uses Rust and Slint's software renderer. On Windows, the Chinese-language preview reads local WHEA hardware error events from the System log. It works offline and installs no drivers or services. The live overview shows firmware temperature and CPU package power on supported Windows systems and can read NVIDIA GPU temperature and power from the installed driver. Fan readings and tuning are still limited to **demo mode**, shown below.
 
 | Light | Dark |
 |---|---|
@@ -28,6 +28,8 @@ Choose a source under **设置 → 数据来源**. A command-line switch overrid
 | 本机 (default on Windows) | `--live` | Release the subscription. Reload the last seven days when restored. |
 | 本机 + 后台 | `--watch` | Keep the WHEA event subscription and update the tray tooltip. |
 | 模拟数据 | `--demo` | Stop the simulation timer. No Windows logs are read. |
+
+The live overview reads ACPI thermal zone TZ01 every five seconds. **CPU 温度 (EC)** identifies the firmware reading on the matched Hasee QNLYS Series with BIOS SP161. Other systems show **热区 TZ01** if available. Firmware readings may lag behind the CPU's internal sensors. Leaving the overview or hiding the window suspends both CPU queries. [Temperature and compatibility](docs/design/thermal.md)
 
 On the live overview, **CPU 封装功耗** shows the average power of CPU package 0 over the last sampling interval. The Windows Energy Meter must expose `RAPL_Package0_PKG`. Wait one interval for the first reading. If the counter is unavailable, the app shows a dash and offers a retry. Leaving the overview, minimizing or hiding the window stops CPU sampling in both live modes. [RAPL monitoring and tests](docs/design/rapl.md)
 
