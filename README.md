@@ -2,7 +2,7 @@
 
 A lightweight Windows laptop control center and hardware diagnostics project in Rust.
 
-The [desktop app](apps/desktop) uses Rust and Slint's software renderer. The Chinese-language preview uses simulated readings and fictional event records. It does not read sensors or Windows logs, install drivers, or change system settings.
+The [desktop app](apps/desktop) uses Rust and Slint's software renderer. On Windows, the Chinese-language preview reads local WHEA hardware error events from the System log. It works offline and installs no drivers or services. Temperature, power, fan readings and tuning are available only in **demo mode**, shown below.
 
 | Light | Dark |
 |---|---|
@@ -21,16 +21,26 @@ cargo test --release --locked -p symply
 
 The executable is `target/release/symply.exe`. Optional switches select the initial appearance (`--light`, `--dark`, `--system`), page (`--stability`, `--tuning`, `--settings`), or a frozen starting sample (`--paused`). Without overrides the app uses locally saved display preferences, initially system appearance and 1 Hz.
 
+Choose a source under **设置 → 数据来源**. A command-line switch overrides the saved source for one launch.
+
+| Source | Switch | While hidden or minimized |
+|---|---|---|
+| 本机 (default on Windows) | `--live` | Release the subscription. Reload the last seven days when restored. |
+| 本机 + 后台 | `--watch` | Keep the WHEA event subscription and update the tray tooltip. |
+| 模拟数据 | `--demo` | Stop the simulation timer. No Windows logs are read. |
+
+Local monitoring displays up to 512 recent WHEA records. Coverage gaps and access failures are shown explicitly. No event XML is saved. Export previews contain local timestamps, event IDs, record numbers and selected numeric diagnostics. Review before sharing. [Monitoring design and verification](docs/design/whea.md)
+
 | Page | Try it |
 |---|---|
-| 总览 | Switch charts by selecting a reading, inspect the timeline, select a logical processor or pause. |
-| 稳定性 | Filter the example records, inspect a row, copy a summary or preview an export. |
-| 调校 | Select a preset, adjust a fan profile, confirm it and restore the preceding simulation. |
+| 总览 | Compare the last 24 hours and seven days, or explore simulated charts in demo mode. |
+| 稳定性 | Filter records by time, source and severity, inspect a row, copy a summary or preview an export. |
+| 调校 | In demo mode, select a preset, adjust a fan profile, confirm it and restore the preceding simulation. |
 | 设置 | Choose the appearance, close behavior and refresh rate. Changes persist across launches. |
 
 On Windows, drag the empty area of the integrated header to move the window. By default, Close hides Symply in the notification area. Click the tray icon or launch Symply again to restore the same window. Right-click the icon and choose **退出 Symply** to quit. Set **设置 → 关闭窗口 → 退出应用** to exit on close, or pass `--exit-on-close` for a single run. The preview stops its simulation timer while minimized or hidden. Manual pause survives a restore. Command-line display overrides apply to the first instance only.
 
-The app writes display preferences to `%LOCALAPPDATA%\Symply\display.txt` on changes. Explicit exports create text files in `%LOCALAPPDATA%\Symply\reports`. Profiles only live until exit. To measure this application, use `pwsh -File benchmarks/measure.ps1 -Framework desktop -Rounds 1 -Seconds 20 -OutDir .artifacts/desktop1` with a fresh output directory.
+The app stores the selected source in `%LOCALAPPDATA%\Symply\source.txt` and writes display preferences to `%LOCALAPPDATA%\Symply\display.txt` on changes. Explicit exports create text files in `%LOCALAPPDATA%\Symply\reports`. Profiles only live until exit. To measure the offline demo, use `pwsh -File benchmarks/measure.ps1 -Framework desktop -Rounds 1 -Seconds 20 -OutDir .artifacts/desktop1` with a fresh output directory.
 
 ## Contributing
 
