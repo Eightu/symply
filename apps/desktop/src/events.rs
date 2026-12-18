@@ -1,65 +1,19 @@
-//! Fixed, fictional time window ending at 15:00. Record IDs are local fixture IDs.
-use crate::{AppWindow, Record, Session, simulation::model};
+//! UI presentation and explicit exports. Data providers never write reports.
+use crate::{
+    AppWindow, Record, Session, simulation,
+    telemetry::{model, select},
+};
 use slint::{ComponentHandle, Model};
 use std::{fs::OpenOptions, io::Write, path::PathBuf};
 
-pub fn records(range: i32, category: i32, level: i32) -> Vec<Record> {
-    let data = [
-        (
-            "14:32:08",
-            "处理器",
-            "已更正",
-            "19",
-            "4",
-            "102",
-            "缺少当时的拓扑信息",
-            0,
-        ),
-        (
-            "09:16:42",
-            "处理器",
-            "已更正",
-            "19",
-            "8",
-            "101",
-            "缺少当时的拓扑信息",
-            1,
-        ),
-        (
-            "3 天前 11:03",
-            "设备",
-            "已更正",
-            "17",
-            "—",
-            "100",
-            "PCI Express 设备记录",
-            2,
-        ),
-    ];
-    data.into_iter()
-        .filter(|r| {
-            let visible = match range {
-                1 => r.7 == 0,
-                2 => true,
-                _ => r.7 < 2,
-            };
-            visible
-                && (category == 0 || r.1 == if category == 1 { "处理器" } else { "设备" })
-                && level != 2
-        })
-        .map(
-            |(clock, source, severity, event, apic, record_id, description, _)| Record {
-                clock: clock.into(),
-                source: source.into(),
-                severity: severity.into(),
-                event: event.into(),
-                origin: "WHEA-Logger".into(),
-                apic: apic.into(),
-                record_id: record_id.into(),
-                description: description.into(),
-            },
-        )
-        .collect()
+fn records(range: i32, category: i32, level: i32) -> Vec<Record> {
+    select(
+        &simulation::events(),
+        simulation::DEMO_NOW,
+        range,
+        category,
+        level,
+    )
 }
 pub fn filter(s: &Session, period: i32, category: i32, level: i32) {
     s.set_period(period);

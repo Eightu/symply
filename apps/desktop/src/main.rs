@@ -1,6 +1,6 @@
 #![windows_subsystem = "windows"]
-use slint::{ComponentHandle, Timer, TimerMode};
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use slint::{ComponentHandle, Timer};
+use std::{path::PathBuf, rc::Rc, time::Duration};
 
 slint::slint! {
     #[edition = "1.19"]
@@ -11,11 +11,13 @@ slint::slint! {
 mod desktop;
 mod events;
 mod simulation;
+mod telemetry;
 #[cfg(test)]
 mod ui_tests;
 #[cfg(test)]
 mod visual_tests;
-use simulation::{Demo, Profile};
+#[cfg(test)]
+use std::cell::RefCell;
 
 fn data_dir() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("Symply"))
@@ -54,41 +56,8 @@ fn save_preferences(theme: i32, seconds: i32, tray: bool) -> std::io::Result<()>
 
 fn bind(app: &AppWindow) -> Rc<Timer> {
     let s = app.global::<Session>();
-    let demo = Rc::new(RefCell::new(Demo::default()));
-    demo.borrow().sync_profile(&s);
-    demo.borrow().render(&s);
-
     let timer = Rc::new(Timer::default());
-    let w = app.as_weak();
-    let state = demo.clone();
-    timer.start(
-        TimerMode::Repeated,
-        Duration::from_secs(s.get_interval() as u64),
-        move || {
-            let Some(app) = w.upgrade() else { return };
-            let s = app.global::<Session>();
-            let mut d = state.borrow_mut();
-            d.advance(s.get_interval() as u64);
-            if s.get_page() == 0 {
-                d.render(&s);
-            }
-        },
-    );
-    if s.get_paused() {
-        timer.stop();
-    }
-    let w = app.as_weak();
-    let t = timer.clone();
-    s.on_toggle_pause(move || {
-        let app = w.unwrap();
-        let s = app.global::<Session>();
-        s.set_paused(!s.get_paused());
-        if s.get_paused() {
-            t.stop()
-        } else {
-            t.restart()
-        }
-    });
+    simulation::bind(app, &timer);
     let w = app.as_weak();
     s.on_close_mode(move |tray| {
         let app = w.unwrap();
@@ -125,44 +94,6 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
             }
             .into(),
         );
-    });
-    let w = app.as_weak();
-    let state = demo.clone();
-    s.on_chart(move |metric| {
-        let app = w.unwrap();
-        let s = app.global::<Session>();
-        s.set_metric(metric);
-        s.set_inspecting(-1);
-        state.borrow().render(&s);
-    });
-    let w = app.as_weak();
-    let edit = move |op: fn(&mut Demo, usize, i32), i: usize, value: i32| {
-        let app = w.unwrap();
-        let s = app.global::<Session>();
-        let mut d = demo.borrow_mut();
-        op(&mut d, i, value);
-        d.sync_profile(&s);
-        s.set_message("".into());
-        if !s.get_changed_profile() {
-            d.render(&s);
-        }
-    };
-    let preset = edit.clone();
-    s.on_preset(move |mode| preset(|d, m, _| d.draft = Profile::new(m), mode as usize, 0));
-    let adjust = edit.clone();
-    s.on_adjust(move |i, step| adjust(|d, i, n| d.draft.adjust(i, n), i as usize, step));
-    let discard = edit.clone();
-    s.on_discard(move || discard(|d, _, _| d.draft = d.current, 0, 0));
-    let restore = edit.clone();
-    s.on_restore(move || restore(|d, _, _| d.draft = d.previous.unwrap_or(d.current), 0, 0));
-    let w = app.as_weak();
-    s.on_apply_profile(move || {
-        let app = w.unwrap();
-        let s = app.global::<Session>();
-        if s.get_changed_profile() && s.get_confirm_apply() {
-            edit(|d, _, _| d.apply(), 0, 0);
-            s.set_message("已应用到模拟设备".into());
-        }
     });
     timer
 }
