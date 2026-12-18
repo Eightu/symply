@@ -61,6 +61,7 @@ fn design_scale_and_contrast() {
         ],
         [12., 14., 16., 18., 20., 22., 24., 26., 36., 48.]
     );
+    assert_eq!(d.get_monitor_width(), 840.);
     assert_eq!([d.get_text_line(), d.get_heading_line()], [22., 28.]);
     assert_eq!(
         [d.get_regular(), d.get_semibold(), d.get_bold()],
@@ -221,12 +222,13 @@ fn export_design_previews() {
     save("medium-home");
     resize(window, 640., 480., 1.5);
     save("compact-home");
-    // Synthetic readings only. Never bind the native log or GPU providers here.
+    // Synthetic readings only. Never bind the native log or hardware providers here.
     let s = app.global::<Session>();
     s.set_mode(1);
     s.set_listener("监听中".into());
     s.set_counts(telemetry::model(vec!["0".into(); 8]));
     s.set_recent(Default::default());
+    s.set_cpu_power("38.4".into());
     s.set_gpu_name("NVIDIA GeForce RTX Laptop GPU".into());
     s.set_gpu_enabled(true);
     s.set_gpu_temperature("58".into());
@@ -242,33 +244,46 @@ fn export_design_previews() {
 }
 
 #[test]
-fn gpu_readings_stay_above_the_whea_section() {
+fn live_readings_stay_in_separate_columns_above_whea() {
     let app = render_preview();
     let s = app.global::<Session>();
     s.set_mode(1);
     s.set_gpu_enabled(true);
     let window = app.window();
-    for (width, scale) in [(640., 1.5), (800., 1.25), (1080., 1.)] {
+    for (width, scale) in [(640., 1.5), (800., 1.25), (866., 1.), (1080., 1.)] {
         resize(window, width, 600., scale);
+        let start = if width < 800. { 33. } else { 37. };
+        let column = (width - 2. * start) * if width < 866. { 1. } else { 0.6 } / 3.;
         for theme in [1, 2] {
             app.global::<Design>().set_appearance(theme);
+            s.set_cpu_power("—".into());
             s.set_gpu_temperature("—".into());
             s.set_gpu_power("—".into());
-            let before = window.take_snapshot().unwrap();
-            s.set_gpu_temperature("65".into());
-            s.set_gpu_power("127.6".into());
-            let after = window.take_snapshot().unwrap();
-            let mut changed = [false; 2];
-            let w = before.width() as usize;
-            for (i, (old, new)) in before.as_slice().iter().zip(after.as_slice()).enumerate() {
-                if old != new {
-                    let y = (i / w) as f32 / scale;
-                    assert!((92.0..150.0).contains(&y), "GPU row moved to {y}");
-                    assert!(i % w < w / 2);
-                    changed[usize::from(i % w > w / 4)] = true;
+            for index in 0..3 {
+                let before = window.take_snapshot().unwrap();
+                match index {
+                    0 => s.set_cpu_power("156.7".into()),
+                    1 => s.set_gpu_temperature("65".into()),
+                    _ => s.set_gpu_power("127.6".into()),
                 }
+                let after = window.take_snapshot().unwrap();
+                let mut changed = false;
+                let w = before.width() as usize;
+                let left = start + index as f32 * column;
+                for (i, (old, new)) in before.as_slice().iter().zip(after.as_slice()).enumerate() {
+                    if old != new {
+                        let y = (i / w) as f32 / scale;
+                        let x = (i % w) as f32 / scale;
+                        assert!((92.0..150.0).contains(&y), "metric row moved to {y}");
+                        assert!(
+                            (left - 1.0..left + column).contains(&x),
+                            "metric {index} at {x} in {width}"
+                        );
+                        changed = true;
+                    }
+                }
+                assert!(changed);
             }
-            assert_eq!(changed, [true, true]);
         }
     }
     app.hide().unwrap();

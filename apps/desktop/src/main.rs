@@ -16,6 +16,10 @@ mod gpu;
 mod nvml;
 #[cfg(windows)]
 mod probe;
+#[cfg(windows)]
+mod rapl;
+#[cfg(windows)]
+mod sampling;
 mod simulation;
 mod telemetry;
 #[cfg(test)]
@@ -109,7 +113,7 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
             s.set_dashed("".into());
         }
         s.invoke_reload(demo_before);
-        s.invoke_gpu_sync();
+        s.invoke_sync_sensors();
         if !cfg!(test) && save_mode(mode).is_err() {
             s.set_message("无法保存监控偏好".into());
         }
@@ -207,9 +211,11 @@ fn main() -> Result<(), slint::PlatformError> {
     events::bind(&app);
     #[cfg(windows)]
     {
-        let shutdown = gpu::bind(&app);
+        let stop_cpu = rapl::bind(&app);
+        let stop_gpu = gpu::bind(&app);
         let result = desktop::run(&app, _refresh);
-        shutdown();
+        stop_cpu();
+        stop_gpu();
         result
     }
     #[cfg(not(windows))]

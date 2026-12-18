@@ -32,7 +32,7 @@ export component Settings inherits Rectangle {
         }
 
         Group { y: 234px; text: "采样与显示"; }
-        Label { y: 279px; text: Session.live ? "GPU 采样频率" : "模拟刷新频率"; }
+        Label { y: 279px; text: Session.live ? "总览采样频率" : "模拟刷新频率"; }
         Small { y: 303px; text: Session.live ? "仅在总览可见时采样，WHEA 按事件更新" : "趋势图始终覆盖最近 60 秒"; }
         Choices {
             x: parent.width - 188px; width: 188px; y: 282px;

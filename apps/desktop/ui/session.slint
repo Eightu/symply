@@ -13,7 +13,13 @@ export global Session {
     in-out property <int> epoch;
     in-out property <bool> gpu-enabled;
     in-out property <bool> gpu-failed;
-    in-out property <int> gpu-epoch;
+    in-out property <string> cpu-power: "—";
+    in-out property <bool> cpu-failed;
+    callback cpu-sync();
+    public function sync-sensors() {
+        root.cpu-sync();
+        root.gpu-sync();
+    }
     in-out property <string> gpu-name: "NVIDIA GPU";
     in-out property <string> gpu-status: "开启后可能唤醒独显";
     in-out property <string> gpu-temperature: "—";

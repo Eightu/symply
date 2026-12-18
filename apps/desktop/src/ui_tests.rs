@@ -106,6 +106,25 @@ fn desktop_flow() {
     s.invoke_filter(0, 2, 0);
     assert_eq!(s.get_events().row_count(), 0);
     assert!(!s.get_open_record());
+
+    // Synthetic unavailable state. A CPU retry must not start the GPU or WHEA.
+    s.set_mode(1);
+    s.set_page(0);
+    s.set_cpu_failed(true);
+    let retries = Rc::new(std::cell::Cell::new(0));
+    let count = retries.clone();
+    s.on_cpu_sync(move || count.set(count.get() + 1));
+    s.on_gpu_sync(|| panic!("unexpected GPU restart"));
+    s.on_reload(|_| panic!("unexpected log reload"));
+    for (width, expected) in [(640., 1), (1080., 2)] {
+        app.window().set_size(LogicalSize::new(width, 600.));
+        click(149., 127.);
+        assert_eq!(retries.get(), expected);
+    }
+    s.set_cpu_failed(false);
+    s.set_cpu_power("24.5".into());
+    click(149., 127.);
+    assert_eq!(retries.get(), 2);
     app.hide().unwrap();
 }
 

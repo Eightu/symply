@@ -159,7 +159,7 @@ fn attach(app: &AppWindow, refresh: Rc<Timer>, attempt: u8) {
         shell.register_icon(app);
         let session = app.global::<Session>();
         session.set_foreground(IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0);
-        session.invoke_gpu_sync();
+        session.invoke_sync_sensors();
         app.on_caption_action(move |action| {
             let command = match action {
                 0 => SC_MINIMIZE,
@@ -222,7 +222,7 @@ impl Desktop {
         let s = app.global::<Session>();
         if s.get_foreground() != visible {
             s.set_foreground(visible);
-            s.invoke_gpu_sync();
+            s.invoke_sync_sensors();
             tray_status(if visible {
                 "Symply"
             } else if !s.get_live() {
@@ -408,7 +408,7 @@ unsafe extern "system" fn window_proc(
             {
                 session.invoke_reload(false);
                 if msg == WM_POWERBROADCAST {
-                    session.invoke_gpu_sync();
+                    session.invoke_sync_sensors();
                 }
             }
             WM_NCHITTEST => return shell.hit(&app, lp) as isize,

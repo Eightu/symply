@@ -36,7 +36,7 @@ export component AppWindow inherits Window {
     background: @linear-gradient(110deg, Design.cool, Design.pearl);
     private property <length> margin: root.width < Design.compact-width ? Design.gap : Design.inset;
     private property <length> tab: min(Design.tab-width, (root.width - 280px) / 4);
-    private property <length> content-h: max(body.height, Session.live && Session.page == 0 ? 600px : Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
+    private property <length> content-h: max(body.height, Session.live && Session.page == 0 ? (body.width < Design.monitor-width ? 692px : 612px) : Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
         : Session.page == 1 ? 564px : Session.page == 2 ? (root.width < 900px ? 904px : 580px) : 604px);
     Rectangle {
         background: @linear-gradient(180deg, Design.warm.transparentize(1) 38%, Design.warm 94%);
@@ -91,7 +91,7 @@ export component AppWindow inherits Window {
     function go(i: int) {
         if (Session.page != i) {
             Session.page = i;
-            Session.gpu-sync();
+            Session.sync-sensors();
             if (i == 0 && !Session.live) { Session.chart(Session.metric); }
             body.content-y = 0px;
             Session.message = "";
