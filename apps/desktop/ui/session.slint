@@ -13,6 +13,9 @@ export global Session {
     in-out property <int> epoch;
     in-out property <bool> gpu-enabled;
     in-out property <bool> gpu-failed;
+    in-out property <string> zone-temperature: "—";
+    in-out property <bool> zone-is-cpu;
+    in-out property <bool> zone-failed;
     in-out property <string> cpu-power: "—";
     in-out property <bool> cpu-failed;
     callback cpu-sync();

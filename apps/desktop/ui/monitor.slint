@@ -4,27 +4,30 @@ import { Session } from "session.slint";
 export component Monitor inherits Rectangle {
     callback records(int);
     private property <bool> compact: root.width < Design.monitor-width;
-    private property <length> metrics: (root.width - 2*Design.pad) * (root.compact ? 1 : 0.6);
+    private property <length> metrics: (root.width - 2*Design.pad) * (root.compact ? 1 : 0.64);
     Rectangle {
         x: Design.pad; y: Design.pad;
         width: parent.width - 2*Design.pad; height: parent.height - 2*Design.pad;
-        for caption[i] in ["CPU 封装功耗", "GPU 温度", "GPU 功耗"]: Rectangle {
-            x: i * root.metrics / 3; y: 0px; width: root.metrics / 3; height: 76px;
+        for caption[i] in [Session.zone-is-cpu ? "CPU 温度 (EC)" : "热区 TZ01", "CPU 封装功耗", "GPU 温度", "GPU 功耗"]: Rectangle {
+            x: i * root.metrics / 4; y: 0px; width: root.metrics / 4; height: 76px;
+            private property <bool> failed: i == 0 ? Session.zone-failed : Session.cpu-failed;
+            private property <bool> missing: i < 2 && value.text == "—";
             Label { text: caption; color: Design.secondary; }
             value := Label {
                 y: Design.pad; height: Design.header; font-size: Design.number-small;
-                font-family: Design.latin; text: i == 0 ? Session.cpu-power : i == 1 ? Session.gpu-temperature : Session.gpu-power;
+                font-family: Design.latin; text: i == 0 ? Session.zone-temperature : i == 1 ? Session.cpu-power
+                    : i == 2 ? Session.gpu-temperature : Session.gpu-power;
             }
-            if i == 0 && Session.cpu-power == "—": Small {
-                x: value.width + Design.gap; y: 44px; text: Session.cpu-failed ? "不可用" : "采集中";
+            if self.missing: Small {
+                x: value.width + Design.gap; y: 44px; text: parent.failed ? "不可用" : "采集中";
             }
-            if i == 0 && Session.cpu-failed: Action {
-                x: 88px; y: 36px; width: 52px; link: true;
+            if self.missing && self.failed: Action {
+                x: 84px; y: 36px; width: 48px; link: true;
                 text: "重试"; activate => { Session.cpu-sync(); }
             }
-            if i != 0 || Session.cpu-power != "—": Small {
+            if !self.missing: Small {
                 x: value.width + Design.gap; y: 44px; font-size: Design.nav;
-                font-family: Design.latin; text: i == 1 ? "°C" : "W";
+                font-family: Design.latin; text: i == 0 || i == 2 ? "°C" : "W";
             }
         }
         if !root.compact: Rule { x: root.metrics; height: 72px; width: 1px; }

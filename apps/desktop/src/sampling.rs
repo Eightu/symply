@@ -24,7 +24,7 @@ struct Request {
 
 // One worker serializes init/read/shutdown, including rapid tab changes. No timer
 // while idle. Dropping the sender on exit disconnects either blocking wait.
-fn run<T, F: FnMut() -> Result<T, String>>(
+fn run<T, F: FnMut(&mut Duration) -> Result<T, String>>(
     commands: mpsc::Receiver<Option<Request>>,
     open: impl Fn() -> Result<F, &'static str>,
     publish: impl Fn(u64, Result<T, String>),
@@ -56,14 +56,16 @@ fn run<T, F: FnMut() -> Result<T, String>>(
                 Err(mpsc::TryRecvError::Disconnected) => return,
                 Err(mpsc::TryRecvError::Empty) => {}
             }
-            let result = read();
+            // Multiple counters can share a worker and request their next due time.
+            let mut delay = request.interval;
+            let result = read(&mut delay);
             let failed = result.is_err();
             publish(request.epoch, result);
             if failed {
                 pending = Ok(None);
                 break;
             }
-            match commands.recv_timeout(request.interval) {
+            match commands.recv_timeout(delay) {
                 Ok(cmd) => {
                     pending = Ok(cmd);
                     break;
@@ -102,7 +104,7 @@ impl Sampler {
         present: fn(&Session, Result<T, String>),
     ) where
         T: Send + 'static,
-        F: FnMut() -> Result<T, String> + 'static,
+        F: FnMut(&mut Duration) -> Result<T, String> + 'static,
     {
         let s = app.global::<Session>();
         let epoch = self.epoch.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
@@ -183,7 +185,7 @@ mod tests {
                     let driver = Driver(dropped.clone());
                     opened.send(()).unwrap();
                     proceed.recv_timeout(TIMEOUT).unwrap();
-                    Ok(move || {
+                    Ok(move |_: &mut Duration| {
                         let _keep_alive = &driver;
                         Ok(())
                     })
@@ -242,7 +244,7 @@ mod tests {
                 rx,
                 || {
                     let mut first = true;
-                    Ok(move || {
+                    Ok(move |_: &mut Duration| {
                         if std::mem::take(&mut first) {
                             Ok(())
                         } else {
@@ -275,7 +277,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let (publish, readings) = mpsc::channel();
         let worker = std::thread::spawn(move || {
-            run::<(), fn() -> Result<(), String>>(
+            run::<(), fn(&mut Duration) -> Result<(), String>>(
                 rx,
                 || Err("no driver"),
                 |epoch, result| publish.send((epoch, result.err())).unwrap(),

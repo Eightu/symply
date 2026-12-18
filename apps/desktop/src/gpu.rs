@@ -73,7 +73,7 @@ pub fn bind(app: &AppWindow) -> impl FnOnce() + use<> {
             s.get_gpu_enabled(),
             || {
                 let mut gpu = Probe::open().map_err(|_| "无法启动采集进程")?;
-                Ok(move || gpu.sample())
+                Ok(move |_: &mut std::time::Duration| gpu.sample())
             },
             present,
         );

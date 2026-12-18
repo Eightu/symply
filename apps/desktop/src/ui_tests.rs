@@ -111,20 +111,25 @@ fn desktop_flow() {
     s.set_mode(1);
     s.set_page(0);
     s.set_cpu_failed(true);
+    s.set_zone_failed(true);
     let retries = Rc::new(std::cell::Cell::new(0));
     let count = retries.clone();
     s.on_cpu_sync(move || count.set(count.get() + 1));
     s.on_gpu_sync(|| panic!("unexpected GPU restart"));
     s.on_reload(|_| panic!("unexpected log reload"));
-    for (width, expected) in [(640., 1), (1080., 2)] {
+    for (width, power_x, expected) in [(640., 285., 2), (1080., 305., 4)] {
         app.window().set_size(LogicalSize::new(width, 600.));
         click(149., 127.);
+        click(power_x, 127.);
         assert_eq!(retries.get(), expected);
     }
+    s.set_zone_failed(false);
+    s.set_zone_temperature("63".into());
     s.set_cpu_failed(false);
     s.set_cpu_power("24.5".into());
     click(149., 127.);
-    assert_eq!(retries.get(), 2);
+    click(305., 127.);
+    assert_eq!(retries.get(), 4);
     app.hide().unwrap();
 }
 

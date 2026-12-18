@@ -8,12 +8,16 @@ slint::slint! {
 }
 
 #[cfg(windows)]
+mod cpu;
+#[cfg(windows)]
 mod desktop;
 mod events;
 #[cfg(windows)]
 mod gpu;
 #[cfg(windows)]
 mod nvml;
+#[cfg(windows)]
+mod perflib;
 #[cfg(windows)]
 mod probe;
 #[cfg(windows)]
@@ -22,6 +26,8 @@ mod rapl;
 mod sampling;
 mod simulation;
 mod telemetry;
+#[cfg(windows)]
+mod thermal;
 #[cfg(test)]
 mod ui_tests;
 #[cfg(test)]
@@ -211,7 +217,7 @@ fn main() -> Result<(), slint::PlatformError> {
     events::bind(&app);
     #[cfg(windows)]
     {
-        let stop_cpu = rapl::bind(&app);
+        let stop_cpu = cpu::bind(&app);
         let stop_gpu = gpu::bind(&app);
         let result = desktop::run(&app, _refresh);
         stop_cpu();
