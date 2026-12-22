@@ -85,7 +85,8 @@ export component Monitor inherits Rectangle {
                 }
                 Action {
                     x: parent.width - 88px; y: (parent.height - self.height) / 2; width: 88px; outline: true;
-                    text: Session.fan-enabled ? "停止采样" : "本次开启";
+                    active: !Session.fan-session;
+                    text: Session.fan-session ? "调速中" : Session.fan-enabled ? "停止采样" : "本次开启";
                     activate => { Session.fan-toggle(); }
                 }
             }

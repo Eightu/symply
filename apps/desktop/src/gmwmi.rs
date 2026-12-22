@@ -1,5 +1,8 @@
-//! SP161 firmware may set OMCC even for this status request. No generic command
-//! interface, controller writes, firmware probing or fallback instance selection.
+//! Shared SP161 mailbox. Only the mode transaction may submit a mode write.
+//! The fan status query can set OMCC and is never used for power management.
+//! Only a foreground fan session can request full speed. Its helper only releases.
+pub(crate) mod power;
+static BUS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 use std::{ptr, time::Duration};
 use windows::{
     Win32::System::{Com::*, Ole::*, Variant::*, Wmi::*},
@@ -54,6 +57,7 @@ fn controller(name: &str) -> bool {
         "BetterNL5.exe",
         "BetterNL5.Cli.exe",
         "FanControl.exe",
+        "SetPwrPlan.exe",
     ]
     .iter()
     .any(|item| name.eq_ignore_ascii_case(item))
@@ -61,6 +65,11 @@ fn controller(name: &str) -> bool {
 
 // A process-name check is best effort. Never close or change another program.
 fn check_controllers() -> Result<()> {
+    controllers(false).map(|_| ())
+}
+
+fn controllers(allow_daemon: bool) -> Result<Option<u32>> {
+    let mut daemon = None;
     let error = "无法检查控制程序";
     // SAFETY: the process snapshot is local, entries have the required size,
     // and the handle is closed on all paths after successful creation.
@@ -77,7 +86,7 @@ fn check_controllers() -> Result<()> {
         let result = loop {
             if found == 0 {
                 break if GetLastError() == ERROR_NO_MORE_FILES {
-                    Ok(())
+                    Ok(daemon)
                 } else {
                     Err(error)
                 };
@@ -87,8 +96,13 @@ fn check_controllers() -> Result<()> {
                 .split(|c| *c == 0)
                 .next()
                 .unwrap_or_default();
-            if controller(&String::from_utf16_lossy(name)) {
-                break Err("请先退出其他风扇控制程序");
+            let name = String::from_utf16_lossy(name);
+            if allow_daemon && name.eq_ignore_ascii_case("ControlCenterDaemon.exe") {
+                if daemon.replace(entry.th32ProcessID).is_some() {
+                    break Err("检测到多个原厂后台进程");
+                }
+            } else if controller(&name) {
+                break Err("请先退出其他控制程序");
             }
             found = Process32NextW(snapshot, &mut entry);
         };
@@ -120,13 +134,13 @@ fn property(obj: &IWbemClassObject, name: PCWSTR) -> Result<VARIANT> {
     Ok(value)
 }
 
-fn buffer(value: &mut VARIANT, prepare: bool) -> Result<[u8; 32]> {
+fn buffer(value: &mut VARIANT, request: Option<[u8; 32]>) -> Result<[u8; 32]> {
     if value.vt() != (VT_ARRAY | VT_UI1) {
         return Err(INVALID);
     }
     // SAFETY: exact non-BYREF byte array variant, one zero-based dimension,
     // 32 elements. No pointer escapes the access/unaccess pair. The only
-    // outbound bytes are the complete fixed status frame, never the old data.
+    // outbound bytes are complete fixed frames, never old mailbox contents.
     unsafe {
         let a = value.Anonymous.Anonymous.Anonymous.parray;
         if a.is_null()
@@ -143,8 +157,8 @@ fn buffer(value: &mut VARIANT, prepare: bool) -> Result<[u8; 32]> {
         let result = if frame.is_null() {
             Err(INVALID)
         } else {
-            if prepare {
-                frame.write(STATUS);
+            if let Some(request) = request {
+                frame.write(request);
             }
             Ok(frame.read())
         };
@@ -159,6 +173,10 @@ impl Meter {
             return Err("仅支持神舟 QNLYS · SP161");
         }
         check_controllers()?;
+        Self::connect()
+    }
+
+    fn connect() -> Result<Self> {
         // SAFETY: exclusively owned by the dedicated worker. Use the caller's
         // credentials and only the local namespace. Never change process security.
         unsafe {
@@ -225,13 +243,38 @@ impl Meter {
     }
 
     pub fn sample(&self, current: impl Fn() -> bool) -> Result<Option<Rpm>> {
+        let Ok(_guard) = BUS.try_lock() else {
+            return Ok(None);
+        };
+        self.exchange(STATUS, None, || {
+            check_controllers()?;
+            Ok(current())
+        })?
+        .map(|reply| parse(&reply))
+        .transpose()
+    }
+
+    fn mailbox(&self) -> Result<[u8; 32]> {
+        buffer(&mut self.instance()?.1, None)
+    }
+
+    fn exchange(
+        &self,
+        request: [u8; 32],
+        expected: Option<[u8; 32]>,
+        ready: impl FnOnce() -> Result<bool>,
+    ) -> Result<Option<[u8; 32]>> {
         let start = std::time::Instant::now();
         let (object, mut bytes) = self.instance()?;
-        buffer(&mut bytes, true)?;
+        if let Some(expected) = expected
+            && buffer(&mut bytes, None)? != expected
+        {
+            return Err("原厂接口正被其他程序使用");
+        }
+        buffer(&mut bytes, Some(request))?;
         // SAFETY: change only the local object's existing BufferBytes property.
         unsafe { object.Put(w!("BufferBytes"), 0, &bytes, 0) }.map_err(|_| INVALID)?;
-        check_controllers()?;
-        if !current() {
+        if !ready()? {
             return Ok(None);
         }
         if start.elapsed() > Duration::from_secs(2) {
@@ -252,7 +295,7 @@ impl Meter {
         if start.elapsed() > Duration::from_secs(2) {
             return Err(SLOW);
         }
-        parse(&buffer(&mut reply, false)?).map(Some)
+        buffer(&mut reply, None).map(Some)
     }
 }
 
@@ -284,7 +327,7 @@ mod tests {
             bad[index] = 255;
             assert!(parse(&bad).is_err());
         }
-        assert!(buffer(&mut VARIANT::default(), true).is_err());
+        assert!(buffer(&mut VARIANT::default(), Some(STATUS)).is_err());
         assert!(controller("CONTROLCENTERdaemon.exe"));
         assert!(controller("QControl.exe"));
         assert!(!controller("symply.exe"));

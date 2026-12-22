@@ -8,6 +8,7 @@ slint::slint! {
 }
 
 mod association;
+mod cooling;
 #[cfg(windows)]
 mod cpu;
 #[cfg(windows)]
@@ -15,6 +16,8 @@ mod desktop;
 mod events;
 #[cfg(windows)]
 mod fan;
+#[cfg(windows)]
+mod fan_control;
 #[cfg(windows)]
 mod gmwmi;
 #[cfg(windows)]
@@ -25,6 +28,8 @@ mod load;
 mod nvml;
 #[cfg(windows)]
 mod perflib;
+#[cfg(windows)]
+mod performance;
 #[cfg(windows)]
 mod probe;
 #[cfg(windows)]
@@ -97,6 +102,8 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
     let timer = Rc::new(Timer::default());
     if !s.get_live() {
         simulation::bind(app, &timer);
+    } else {
+        cooling::bind(app, |_, _, _| {});
     }
     let t = timer.clone();
     let w = app.as_weak();
@@ -125,6 +132,7 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
         if mode == 0 {
             simulation::bind(&app, &t);
         } else {
+            cooling::bind(&app, |_, _, _| {});
             s.set_history(Default::default());
             s.set_loads(Default::default());
             s.set_trace("".into());
@@ -186,6 +194,14 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == gmwmi::power::fans::ARG)
+    {
+        gmwmi::power::fans::serve();
+        return Ok(());
+    }
+    #[cfg(windows)]
     let Some(_instance) = desktop::Instance::claim()? else {
         return Ok(());
     };
@@ -216,13 +232,18 @@ fn main() -> Result<(), slint::PlatformError> {
             "--system" => theme = 0,
             "--paused" => session.set_paused(true),
             "--stability" => session.set_page(1),
-            "--tuning" => session.set_page(2),
-            "--settings" => session.set_page(3),
+            "--performance" => session.set_page(2),
+            "--scheduling" => session.set_page(3),
+            "--tuning" => session.set_page(-1),
+            "--settings" => session.set_page(4),
             _ => (),
         }
     }
     if !cfg!(windows) {
         session.set_mode(0);
+    }
+    if session.get_page() == -1 {
+        session.set_page(if session.get_live() { 3 } else { 2 });
     }
     app.global::<Design>().set_appearance(theme);
     let _refresh = bind(&app);
@@ -232,8 +253,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let stop_cpu = cpu::bind(&app);
         let stop_gpu = gpu::bind(&app);
         let stop_fan = fan::bind(&app);
+        let finish_power = performance::bind(&app);
+        let finish_control = fan_control::bind(&app);
         let finish_launch = scheduling::bind(&app);
         let result = desktop::run(&app, _refresh);
+        finish_control();
+        finish_power();
         finish_launch();
         stop_fan();
         stop_cpu();

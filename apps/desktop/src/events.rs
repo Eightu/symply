@@ -197,12 +197,61 @@ fn rule_counts(data: &Snapshot, since: i64, apics: [u32; 2]) -> String {
     format!("监测以来  ·  目标核 {hits}  ·  其他 APIC {other}{suffix}")
 }
 
+fn power_history(data: &Snapshot, since: i64, mode: &str) -> String {
+    let Some(time) = chrono::DateTime::from_timestamp(since, 0) else {
+        return String::new();
+    };
+    let stamp = time.with_timezone(&chrono::Local).format("%m-%d %H:%M:%S");
+    let coverage = if data.error.is_some() || data.now == 0 {
+        "不可用"
+    } else if data.partial || data.first > since || since < data.now - crate::telemetry::WINDOWS[2]
+    {
+        "覆盖不全"
+    } else if !data.listening {
+        "仅历史"
+    } else {
+        ""
+    };
+    let count = data.rows.iter().filter(|e| e.time >= since).count();
+    let summary = if coverage == "不可用" {
+        coverage.into()
+    } else {
+        format!("{count} 条  {coverage}")
+    };
+    format!("{stamp} 切换到{mode}  ·  此后 WHEA {summary}")
+}
+
+#[test]
+fn performance_history_includes_same_second_and_marks_partial_logs() {
+    let mut data = Snapshot::demo();
+    data.listening = true;
+    let last = data.rows[0].time;
+    assert!(power_history(&data, last, "平衡").contains("平衡  ·  此后 WHEA 1 条"));
+    data.partial = true;
+    assert!(power_history(&data, last + 1, "节能").contains("0 条  覆盖不全"));
+    data.error = Some("unavailable".into());
+    assert!(power_history(&data, last, "高性能").contains("不可用"));
+}
+
 fn bind_source(app: &AppWindow) {
     let s = app.global::<Session>();
     let data = Arc::new(Mutex::new(Feed::default()));
     #[cfg(windows)]
     bind_topology(app, data.clone());
     let stats = data.clone();
+    let power = data.clone();
+    let w = app.as_weak();
+    s.on_power_history(move || {
+        let app = w.unwrap();
+        let s = app.global::<Session>();
+        if s.get_live()
+            && let Ok(since) = s.get_power_since().parse()
+        {
+            s.set_power_events(
+                power_history(&power.lock().unwrap().snapshot, since, &s.get_power_last()).into(),
+            );
+        }
+    });
     s.on_rule_whea(move |since, a, b| {
         rule_counts(
             &stats.lock().unwrap().snapshot,
@@ -305,7 +354,10 @@ fn bind_source(app: &AppWindow) {
                     }
                     feed.snapshot = new;
                     drop(feed);
-                    if s.get_foreground() && s.get_page() == 2 {
+                    if s.get_foreground() && s.get_power_view() {
+                        s.invoke_power_history();
+                    }
+                    if s.get_foreground() && s.get_page() == 3 {
                         s.invoke_rule_refresh();
                     }
                     if s.get_foreground() && s.get_page() == 1 {

@@ -204,7 +204,7 @@ fn export_design_previews() {
     resize(window, 1080., 720., 1.5);
     for (theme, label) in [(1, "light"), (2, "dark")] {
         app.global::<Design>().set_appearance(theme);
-        for (i, page) in ["home", "stability", "tuning", "settings"]
+        for (i, page) in ["home", "stability", "tuning", "demo-scheduling", "settings"]
             .iter()
             .enumerate()
         {
@@ -300,7 +300,7 @@ fn export_design_previews() {
     s.set_focused_cpu(25);
     resize(window, 640., 960., 1.);
     save("compact-load");
-    s.set_page(2);
+    s.set_page(3);
     s.set_fan_enabled(false);
     s.set_core_options(telemetry::model(
         (0..24)
@@ -323,6 +323,39 @@ fn export_design_previews() {
     for (theme, label) in [(1, "light"), (2, "dark")] {
         app.global::<Design>().set_appearance(theme);
         save(&format!("{label}-scheduling"));
+        s.set_page(2);
+        s.set_power_ec(0);
+        s.set_power_ready(true);
+        s.set_power_plan("节能".into());
+        s.set_power_supply("外接电源".into());
+        s.set_power_preference("节能".into());
+        s.set_power_note("14:30:00 · 已读取  ·  EC 与 Windows 计划一致".into());
+        s.set_power_draft(1);
+        save(&format!("{label}-performance"));
+        s.set_power_draft(2);
+        s.set_power_confirm(true);
+        resize(window, 640., 680., 1.25);
+        save(&format!("compact-{label}-performance"));
+        resize(window, 1080., 720., 1.);
+        s.set_power_confirm(false);
+        s.set_editing(true);
+        crate::cooling::bind(&app, |_, _, _| {});
+        s.invoke_cooling_open(0);
+        s.invoke_cooling_strategy(1);
+        save(&format!("{label}-maximum"));
+        s.set_fan_confirm(true);
+        resize(window, 640., 720., 1.);
+        save(&format!("compact-{label}-maximum"));
+        resize(window, 1080., 720., 1.);
+        s.set_fan_confirm(false);
+        s.invoke_cooling_open(1);
+        s.invoke_cooling_strategy(2);
+        save(&format!("{label}-cooling"));
+        resize(window, 640., 960., 1.);
+        save(&format!("compact-{label}-cooling"));
+        resize(window, 1080., 720., 1.);
+        s.set_editing(false);
+        s.set_page(3);
         s.set_rules_view(true);
         s.set_rules_enabled(true);
         s.set_app_rules(telemetry::model(
@@ -465,6 +498,32 @@ fn a_load_update_only_changes_the_corresponding_bar() {
 }
 
 #[test]
+fn manual_curve_reaches_both_outer_points() {
+    let app = render_preview();
+    let s = app.global::<Session>();
+    s.set_page(2);
+    s.set_editing(true);
+    s.invoke_cooling_open(1);
+    s.invoke_cooling_strategy(2);
+    let window = app.window();
+    for (width, height, left, right, top) in [
+        (640., 960., 81., 599., 705.),
+        (1080., 720., 652., 1035., 361.),
+    ] {
+        resize(window, width, height, 1.);
+        let frame = window.take_snapshot().unwrap();
+        // Check the line just inside each endpoint, beyond the marker radius.
+        for (x, y) in [(left + 10., top + 69.), (right - 10., top + 2.)] {
+            let blue = (y as usize - 2..=y as usize + 2).any(|row| {
+                let p = frame.as_slice()[row * frame.width() as usize + x as usize];
+                p.b.saturating_sub(p.r) > 60
+            });
+            assert!(blue, "curve missed ({x}, {y}) at {width}");
+        }
+    }
+}
+
+#[test]
 fn caption_pixels_touch_edges() {
     let app = render_preview();
     let window = app.window();
@@ -511,7 +570,12 @@ fn caption_pixels_touch_edges() {
                 centered(width - 254., width - 242., "status");
             }
             let center = width / 2. - if width < 800. { 40. } else { 0. };
-            centered(center - 170., center - 115., "active tab");
+            let tab = 96_f32.min((width - if width >= 920. { 536. } else { 280. }) / 5.);
+            centered(
+                center - 2. * tab - 24.,
+                center - 2. * tab + 24.,
+                "active tab",
+            );
             let margin = px(if width < 800. { 8. } else { 12. });
             let paper = if theme == 1 {
                 [255, 255, 255]

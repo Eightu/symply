@@ -109,7 +109,7 @@ mod tests {
         let app = AppWindow::new().unwrap();
         let s = app.global::<Session>();
         for mode in 0..3 {
-            for page in 0..4 {
+            for page in 0..5 {
                 for visible in [false, true] {
                     for enabled in [false, true] {
                         s.set_mode(mode);

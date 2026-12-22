@@ -403,6 +403,12 @@ unsafe extern "system" fn window_proc(
                 );
             }
             WM_SHOWWINDOW => shell.update_refresh(&app, wp != 0 && IsIconic(hwnd) == 0),
+            WM_POWERBROADCAST if wp == 10 || wp == 4 => {
+                session.invoke_fan_auto();
+                if session.get_power_view() {
+                    session.invoke_power_reset();
+                }
+            }
             WM_TIMECHANGE | WM_POWERBROADCAST
                 if (msg == WM_TIMECHANGE || wp == 18) && session.get_live() =>
             {

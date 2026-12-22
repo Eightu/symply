@@ -213,7 +213,7 @@ impl State {
 }
 
 fn visible(s: &Session) -> bool {
-    s.get_live() && s.get_foreground() && s.get_page() == 2
+    s.get_live() && s.get_foreground() && s.get_page() == 3
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -267,7 +267,7 @@ fn run(app: &AppWindow, state: Shared, launch: bool) {
                 {
                     let st = state.lock().unwrap();
                     if st.cancel {
-                        return Some(Err("已离开调校页，启动已取消".into()));
+                        return Some(Err("已离开调度页，启动已取消".into()));
                     }
                     if options.as_ref() != Some(&st.options) {
                         return None;
@@ -444,7 +444,7 @@ mod tests {
         let finish = bind(&app);
         let s = app.global::<Session>();
         s.set_mode(1);
-        s.set_page(2);
+        s.set_page(3);
         app.show().unwrap();
         s.invoke_schedule_sync();
         let now = Instant::now();
@@ -492,7 +492,7 @@ mod tests {
         let mut state = State::default();
         state.update(&s, choices(&fixture()));
         assert_eq!(s.get_avoid_index(), -1);
-        s.set_page(2);
+        s.set_page(3);
         assert!(!visible(&s));
         s.set_mode(1);
         assert!(visible(&s));

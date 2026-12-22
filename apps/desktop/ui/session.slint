@@ -38,6 +38,14 @@ export global Session {
     in-out property <string> cpu-rpm: "—";
     in-out property <string> gpu-rpm: "—";
     in-out property <string> fan-status;
+    in-out property <bool> fan-session;
+    in-out property <bool> fan-confirm;
+    in-out property <bool> fan-releasing;
+    in-out property <bool> fan-warning;
+    in-out property <string> fan-info;
+    callback fan-auto();
+    callback fan-start();
+    callback fan-done();
     callback fan-toggle();
     callback fan-sync();
     callback fan-watch();
@@ -50,6 +58,22 @@ export global Session {
     in-out property <bool> schedule-busy;
     in-out property <bool> managing;
     in-out property <bool> rules-view;
+    out property <bool> power-view: root.page == 2 && root.live && !root.editing;
+    in-out property <bool> power-ready;
+    in-out property <bool> power-busy;
+    in-out property <bool> power-confirm;
+    in-out property <int> power-ec: -1;
+    in-out property <int> power-draft: -1;
+    in-out property <string> power-plan: "—";
+    in-out property <string> power-supply: "—";
+    in-out property <string> power-preference: "—";
+    in-out property <string> power-note: "按需读取，约需 6 秒。请先关闭其他调校工具。";
+    in-out property <string> power-since;
+    in-out property <string> power-last;
+    in-out property <string> power-events;
+    callback power-history();
+    callback power-request(int);
+    callback power-reset();
     in-out property <bool> rules-enabled;
     in-out property <[AppRule]> app-rules;
     in-out property <string> rule-status;
@@ -65,6 +89,10 @@ export global Session {
     callback launch-program();
     callback restore-program();
     public function sync-sensors() {
+        root.fan-confirm = false;
+        if root.fan-session && (!root.foreground || !root.live) { root.fan-auto(); }
+        if root.power-busy || root.power-ready || root.power-ec >= 0 { root.power-reset(); }
+        if root.power-view && root.foreground { root.power-history(); }
         root.cpu-sync();
         root.gpu-sync();
         root.fan-sync();
@@ -116,12 +144,29 @@ export global Session {
     in-out property <int> applied: 1;
     in-out property <int> draft: 1;
     in-out property <[int]> curve;
-    in-out property <bool> custom;
+    in-out property <int> demo-kind;
+    in-out property <int> cooling-mode: 1;
+    in-out property <int> cooling-kind;
+    in-out property <int> cooling-channel;
+    in-out property <int> preview-temp: 65;
+    in-out property <[int]> cooling-summary: [0,0,0];
+    in-out property <[int]> cooling-targets: [-1,-1];
+    in-out property <bool> cooling-dirty;
+    in-out property <bool> cooling-valid;
+    in-out property <string> cooling-note;
+    out property <[string]> fan-strategies: ["自动","最高","手动"];
+    callback cooling-open(int);
+    callback cooling-select(int);
+    callback cooling-strategy(int);
+    callback cooling-fan(int);
+    callback cooling-preview(int);
+    callback cooling-reset();
+    callback cooling-save();
     in-out property <bool> changed-profile;
     in-out property <bool> can-restore;
     in-out property <bool> editing;
     in-out property <bool> confirm-apply;
-    out property <[string]> profiles: ["静音","均衡","性能"];
+    out property <[string]> profiles: ["节能","平衡","高性能"];
 
     callback toggle-pause();
     callback chart(int);

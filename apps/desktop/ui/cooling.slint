@@ -1,0 +1,198 @@
+import { Design, Head, Label, Small, Action, Rule, Choices } from "system.slint";
+import { Session } from "session.slint";
+
+component Track inherits Rectangle {
+    in property <float> fraction;
+    in property <bool> editable: true;
+    callback change(float);
+    height: 32px;
+    Rectangle {
+        x: 0px; y: 14px; height: 4px; border-radius: 2px; background: Design.rule;
+        Rectangle { x: 0px; width: parent.width * root.fraction; border-radius: 2px; background: Design.cpu; }
+        if root.editable: Rectangle {
+            x: parent.width * root.fraction - 6px; y: -4px;
+            width: 12px; height: 12px; border-radius: 6px; background: Design.ink;
+        }
+    }
+    TouchArea {
+        enabled: root.editable; mouse-cursor: pointer;
+        function update() { root.change(clamp(self.mouse-x / self.width, 0, 1)); }
+        moved => { if self.pressed { self.update(); } }
+        clicked => { self.update(); }
+    }
+}
+
+component Manual inherits Rectangle {
+    Choices {
+        x: 0px; y: 0px; width: 160px; options: ["CPU","GPU"];
+        current: Session.cooling-channel; choose(i) => { Session.cooling-fan(i); }
+    }
+    Action {
+        x: parent.width - self.width; y: 0px; text: "重置此曲线"; link: true;
+        activate => { Session.cooling-reset(); }
+    }
+    for duty[i] in Session.curve: Rectangle {
+        x: 0px; y: 48px + i * 44px; width: parent.width; height: Design.button;
+        Label { y: 6px; text: (30 + 15*i) + " °C"; }
+        Track {
+            x: 64px; y: 2px; width: parent.width - 224px; fraction: duty / 100;
+            editable: i < 4;
+            change(f) => { Session.adjust(i, round(f * 100) - duty); }
+        }
+        Action {
+            x: parent.width - 136px; width: Design.button; y: 0px; text: "−"; outline: true;
+            active: i < 4 && duty > (i == 0 ? 20 : Session.curve[i - 1]);
+            activate => { Session.adjust(i,-1); }
+        }
+        Label { x: parent.width - 99px; y: 6px; width: 62px; horizontal-alignment: center; text: duty + "%"; }
+        Action {
+            x: parent.width - Design.button; width: Design.button; y: 0px; text: "+"; outline: true;
+            active: i < 4 && duty < Session.curve[i + 1];
+            activate => { Session.adjust(i,1); }
+        }
+    }
+    Small { y: 272px; text: "曲线只升不降，90 °C 固定为 100%。"; }
+}
+
+component Response inherits Rectangle {
+    Head { text: Session.cooling-kind == 2 ? "目标预览  ·  " + (Session.cooling-channel == 0 ? "CPU" : "GPU") + " 曲线" : "目标预览"; }
+    for target[i] in Session.cooling-targets: Rectangle {
+        x: i * parent.width / 2; y: 44px; height: 80px; width: parent.width / 2;
+        Small { text: i == 0 ? "CPU 风扇" : "GPU 风扇"; }
+        Head {
+            y: 26px; height: 42px; font-size: Design.title;
+            text: target < 0 ? "自动" : target + "%";
+        }
+    }
+    if Session.cooling-kind == 2: Rectangle {
+        x: 0px; y: 140px; width: parent.width; height: 152px;
+        for mark[i] in [100,60,20]: Rectangle {
+            x: 0px; y: i * 40px; height: 1px; width: parent.width;
+            Small { y: -11px; text: mark + "%"; }
+            Rule { x: 48px; width: parent.width - 56px; }
+        }
+        plot := Rectangle {
+            x: 48px; y: 0px; width: parent.width - 56px; height: 100px;
+            Path {
+                width: parent.width; height: parent.height;
+                viewbox-width: 300; viewbox-height: 100; fit: fill;
+                stroke: Design.cpu; stroke-width: 2px;
+                commands: "M0 " + (100 - Session.curve[0]) + " L75 " + (100 - Session.curve[1])
+                    + " L150 " + (100 - Session.curve[2]) + " L225 " + (100 - Session.curve[3])
+                    + " L300 0";
+            }
+            for v[i] in Session.curve: Rectangle {
+                x: parent.width * i / 4 - 3px; y: parent.height * (100 - v) / 100 - 3px;
+                width: 6px; height: 6px; border-radius: 3px; background: Design.cpu;
+            }
+            Rectangle {
+                x: parent.width * (Session.preview-temp - 30) / 60;
+                width: 1px; height: parent.height; background: Design.outline;
+            }
+        }
+        Label { y: 122px; text: Session.preview-temp + " °C"; }
+        Track {
+            x: plot.x; y: 118px; width: plot.width; fraction: (Session.preview-temp - 30) / 60;
+            change(f) => { Session.cooling-preview(30 + round(60 * f)); }
+        }
+    }
+    if Session.cooling-kind != 2: Small {
+        y: 140px; width: parent.width; height: 44px; wrap: word-wrap;
+        text: Session.cooling-kind == 0 ? "转速由固件按温度调节，无法预估固定目标。" : "100% 为请求值，两路风扇的实际转速可能不同。";
+    }
+}
+
+export component Cooling inherits Rectangle {
+    callback back();
+    private property <length> inner: root.width - 2 * Design.pad;
+    private property <bool> stacked: root.width < Design.cooling-width && Session.cooling-kind == 2;
+    private property <length> half: root.inner * 0.54;
+    private property <length> bottom: root.stacked ? 816px : 532px;
+    Head { x: Design.pad; y: Design.pad; text: "风扇控制"; }
+    Action {
+        x: parent.width - Design.pad - self.width; y: Design.space; link: true;
+        text: Session.cooling-dirty ? "放弃并返回" : "返回性能";
+        activate => { root.back(); }
+    }
+    Small {
+        x: Design.pad; y: 60px; width: root.inner;
+        color: Session.live && Session.fan-warning ? Design.notice : Design.secondary;
+        text: Session.live ? (Session.fan-session ? "本次调速仅在前台有效，点击右下角可恢复自动。" : Session.fan-info != "" ? Session.fan-info : "仅在本次确认后接管风扇。保存方案和切换性能档不会启动调速。") : "仅供演示  ·  方案只保留在当前模拟会话。";
+    }
+    Choices {
+        x: Design.pad; y: 96px; width: root.inner; options: Session.profiles;
+        current: Session.cooling-mode; choose(i) => { Session.fan-confirm = false; Session.cooling-select(i); }
+    }
+    Rule { x: Design.pad; y: 152px; width: root.inner; }
+    Rectangle {
+        x: Design.pad; y: 172px; height: 348px; width: root.stacked ? root.inner : root.half - Design.pad;
+        Choices {
+            x: 0px; y: 0px; width: parent.width; options: Session.fan-strategies;
+            current: Session.cooling-kind; choose(i) => { Session.fan-confirm = false; Session.cooling-strategy(i); if (i == 0 && Session.fan-session) { Session.fan-auto(); } }
+        }
+        if Session.cooling-kind == 2: Manual {
+            x: 0px; y: 48px; width: parent.width; height: 300px;
+        }
+        if Session.cooling-kind != 2: Rectangle {
+            x: 0px; y: 76px; width: parent.width; height: 240px;
+            Head { text: Session.cooling-kind == 0 ? "自动调速" : "最高转速"; }
+            Label {
+                y: 40px; width: parent.width; height: 60px; wrap: word-wrap; color: Design.secondary;
+                text: Session.cooling-kind == 0 ? "保留原厂散热策略。选择手动可分别设置 CPU 和 GPU 的温度曲线。" : "两路风扇请求 100%，噪声和耗电会增加。手动曲线将保留。";
+            }
+            Rule { y: 128px; }
+            for name[i] in Session.profiles: Rectangle {
+                x: 0px; y: 146px + i * 32px; height: 28px; width: parent.width;
+                Small { text: name + "  ·  已保存"; }
+                Label {
+                    width: parent.width; horizontal-alignment: right;
+                    text: Session.cooling-valid ? Session.fan-strategies[Session.cooling-summary[i]] : "不可用";
+                }
+            }
+        }
+    }
+    if Session.live && Session.cooling-kind != 2: Rectangle {
+        x: root.half + 2 * Design.pad; y: 370px; width: parent.width - self.x - Design.pad; height: 146px;
+        Small {
+            width: parent.width; height: 48px; wrap: word-wrap;
+            color: Session.fan-confirm ? Design.notice : Design.secondary;
+            text: Session.fan-session ? "当前会话可随时交还，最小化或退出也会恢复自动。" :
+                Session.cooling-kind == 0 ? "自动由原厂管理。未接管时，Symply 不改动现有风扇设置。" :
+                Session.fan-confirm ? "确认两路全速？最小化或退出会恢复自动。" :
+                "仅限当前性能档及常规外接电源。若已开启转速采样，将停止采样。";
+        }
+        if !Session.fan-session && Session.cooling-kind == 1: Action {
+            y: 68px; x: Session.fan-confirm ? 0px : parent.width - self.width;
+            width: 112px; outline: true; active: !Session.power-busy;
+            text: Session.fan-confirm ? "确认全速" : "本次最高";
+            activate => { if Session.fan-confirm { Session.fan-start(); } else { Session.fan-confirm = true; } }
+        }
+        if Session.fan-confirm && !Session.fan-session: Action {
+            y: 68px; x: parent.width - self.width; width: 88px; text: "取消";
+            activate => { Session.fan-confirm = false; }
+        }
+        if Session.fan-session: Action {
+            y: 68px; x: parent.width - self.width; width: 112px; outline: true;
+            active: !Session.fan-releasing; text: Session.fan-releasing ? "正在交还…" : "恢复自动";
+            activate => { Session.fan-auto(); }
+        }
+    }
+    if !root.stacked: Rule { x: Design.pad + root.half; y: 172px; width: 1px; height: 332px; }
+    Response {
+        x: root.stacked ? Design.pad : root.half + 2 * Design.pad;
+        y: root.stacked ? 516px : 172px;
+        width: parent.width - self.x - Design.pad; height: 300px;
+    }
+    Rule { x: Design.pad; y: root.bottom; width: root.inner; }
+    Small {
+        x: Design.pad; y: root.bottom + 22px; width: root.inner - 160px;
+        text: !Session.cooling-valid ? "配置读取失败，已禁止覆盖原文件" : Session.cooling-note != "" ? Session.cooling-note :
+            Session.cooling-dirty ? "有未保存的更改，保存将包含全部档位" : "各档方案独立，选择档位不会切换机器性能";
+    }
+    Action {
+        x: parent.width - Design.pad - 136px; y: root.bottom + Design.space;
+        width: 136px; primary: true; text: Session.live ? "保存方案" : "更新模拟草稿";
+        active: Session.cooling-valid && (Session.cooling-dirty || !Session.live);
+        activate => { Session.cooling-save(); }
+    }
+}
