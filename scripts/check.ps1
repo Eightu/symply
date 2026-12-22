@@ -75,6 +75,7 @@ try {
     }
     Test-RepositoryFiles
     if (!$PolicyOnly) {
+        & "$PSScriptRoot/inspect-mode.ps1" -SelfTest
         Invoke-CheckedCargo @('fmt', '--all', '--', '--check')
         Invoke-CheckedCargo @('clippy', '--locked', '--release', '--workspace', '--all-targets', '--', '-D', 'warnings')
         Invoke-CheckedCargo @('test', '--locked', '--release', '--workspace', '--all-targets')
