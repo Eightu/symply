@@ -12,7 +12,11 @@
 |---|---|---|
 | 总览 | [![浅色总览](../screenshots/desktop/light-home.png)](../screenshots/desktop/light-home.png) | [![深色总览](../screenshots/desktop/dark-home.png)](../screenshots/desktop/dark-home.png) |
 | 稳定性 | [![浅色记录](../screenshots/desktop/light-stability.png)](../screenshots/desktop/light-stability.png) | [![深色记录](../screenshots/desktop/dark-stability.png)](../screenshots/desktop/dark-stability.png) |
-| 调校 | [![浅色调校](../screenshots/desktop/light-tuning.png)](../screenshots/desktop/light-tuning.png) | [![深色调校](../screenshots/desktop/dark-tuning.png)](../screenshots/desktop/dark-tuning.png) |
+| 模拟性能 | [![浅色模拟性能](../screenshots/desktop/light-tuning.png)](../screenshots/desktop/light-tuning.png) | [![深色模拟性能](../screenshots/desktop/dark-tuning.png)](../screenshots/desktop/dark-tuning.png) |
+| 性能 | [![浅色性能](../screenshots/desktop/light-performance.png)](../screenshots/desktop/light-performance.png) | [![深色性能](../screenshots/desktop/dark-performance.png)](../screenshots/desktop/dark-performance.png) |
+| 本次最高 | [![浅色最高转速](../screenshots/desktop/light-maximum.png)](../screenshots/desktop/light-maximum.png) | [![深色最高转速](../screenshots/desktop/dark-maximum.png)](../screenshots/desktop/dark-maximum.png) |
+| 风扇控制 | [![浅色风扇控制](../screenshots/desktop/light-cooling.png)](../screenshots/desktop/light-cooling.png) | [![深色风扇控制](../screenshots/desktop/dark-cooling.png)](../screenshots/desktop/dark-cooling.png) |
+| 调度 | [![浅色调度](../screenshots/desktop/light-scheduling.png)](../screenshots/desktop/light-scheduling.png) | [![深色调度](../screenshots/desktop/dark-scheduling.png)](../screenshots/desktop/dark-scheduling.png) |
 | 设置 | [![浅色设置](../screenshots/desktop/light-settings.png)](../screenshots/desktop/light-settings.png) | [![深色设置](../screenshots/desktop/dark-settings.png)](../screenshots/desktop/dark-settings.png) |
 
 ## 本机监控与模拟演示
@@ -32,15 +36,16 @@ Windows 首次运行默认显示本机 WHEA 记录。总览对比过去 24 小�
 
 [核心负载](processors.md)位于风扇行与硬件稳定性之间。内容区宽度达到 900 px 时每行最多 32 个逻辑处理器，更窄时每行最多 16 个。每行 112 px，标题和详情合计 88 px，区域随行数增长。每根柱下标出 Windows 逻辑编号。点击选中后查看最新负载、组号、核心索引、同核线程、核类型和 x2APIC ID。选中颜色与 CPU 趋势共用，缺失读数显示“—”，再次点击取消。
 
-本机调校页可在「应用规则」与「单次启动」之间切换。已有启用的规则时优先展示规则页。见[规则浅色预览](../screenshots/desktop/light-rules.png)和[规则深色预览](../screenshots/desktop/dark-rules.png)。
+[性能](performance-mode.md)与调度为两个一级入口。本机调度页可在「应用规则」与「单次启动」之间切换。已有启用的规则时优先展示规则页。见[规则浅色预览](../screenshots/desktop/light-rules.png)和[规则深色预览](../screenshots/desktop/dark-rules.png)。
 
-本机模式下，进入 **调校 → 核心规避**，先核对同核逻辑 CPU，再选择程序并确认启动。见[进程调度与恢复](scheduling.md)及[浅色](../screenshots/desktop/light-scheduling.png)、[深色](../screenshots/desktop/dark-scheduling.png)预览。
+本机模式下，进入 **调度 → 核心规避**，先核对同核逻辑 CPU，再选择程序并确认启动。见[进程调度与恢复](scheduling.md)及[浅色](../screenshots/desktop/light-scheduling.png)、[深色](../screenshots/desktop/dark-scheduling.png)预览。
 
-下列仪表和调校示例需在设置中选“模拟数据”，或启动时传入 `--demo`。切换来源将清空模拟草稿、筛选条件和导出预览。
+下列仪表和性能示例需在设置中选“模拟数据”，或启动时传入 `--demo`。切换来源将清空模拟草稿、筛选条件和导出预览。
 
 - **总览**　选择温度、功耗或转速读数切换趋势。悬停查看数值，点击固定相对时间位置，再点解除。点负载柱显示逻辑编号和负载，再点取消。右下角暂停或继续模拟时钟。
 - **稳定性**　时间、来源、等级三项筛选可组合。示例时钟固定在 15:00，日志与设备无关。可复制单条摘要，或预览筛选结果后保存到本机。事件列表的 CPU 号来自当前拓扑，星号表示仅供参考。点击[核心分布](../screenshots/desktop/dark-distribution.png)查看筛选结果内的物理核心与线程计数，点击一行查看其最新记录。[窄窗口](../screenshots/desktop/compact-association.png)在列表和详情之间切换。
-- **调校**　选择预设，进入风扇曲线后拖动五个温度节点或用加减键调整。相邻节点限制范围。先点击“模拟应用”，再点“确认应用”。恢复上次设置只生成草稿。退出后结束本次模拟。
+- **调度**　点选示例同核线程预览剩余逻辑 CPU 数，演示不操作进程。
+- **性能**　选择预设，进入风扇控制，可分别编辑 CPU、GPU 前四个温度节点。更新模拟草稿后返回。先点击“模拟应用”，再点“确认应用”。恢复上次设置只生成草稿。退出后结束本次模拟。
 - **设置**　外观与刷新频率使用分段选项。初次跟随系统，允许指定浅色或深色。可选 1 Hz、0.5 Hz。默认关闭到托盘，也可选择退出应用。偏好保存在 `%LOCALAPPDATA%\Symply\display.txt`，用户主动保存的摘要位于同目录的 `reports` 下。
 
 ## Windows 窗口
@@ -57,7 +62,7 @@ Windows 首次运行默认显示本机 WHEA 记录。总览对比过去 24 小�
 |---|---:|---:|---:|---|
 | 主读数 | 48 | 60 | 400 | 四项指标，紧凑布局减为 36 / 48 |
 | 单位 | 20 | 26 | 400 | 比数字弱一级，紧凑布局为 16 |
-| 页面标题 | 26 | 36 | 600 | 稳定性、调校、设置 |
+| 页面标题 | 26 | 36 | 600 | 稳定性、模拟性能、设置 |
 | 品牌 | 24 | 48 | 700 | 顶栏字标 |
 | 分区标题 | 18 | 28 | 600 | 温度趋势、稳定性、核心负载 |
 | 导航 | 16 | 36 | 400 / 600 | 当前项加重，辅以透明选中底 |
@@ -97,10 +102,10 @@ Windows 首次运行默认显示本机 WHEA 记录。总览对比过去 24 小�
 | 响应式与缩放 | 深浅主题均覆盖宽度与缩放组合 640 / 100%、800 / 125%、920 / 100%、1080 / 150%、1080 / 200%，并采样内容左侧边界 |
 | 交互 | 检查点击分发、最大化命中区、边缘缩放、切页、暂停、调整和撤销、窄窗记录详情。Windows 实机另查原生圆角、贴靠和拖动 |
 
-运行 `cargo test --locked --release -p symply export_design_previews -- --ignored` 可将四页双主题、关闭悬停和两档窄窗 PNG 输出到 `.artifacts/ui/`。确认变化符合预期后再更新 `docs/screenshots/desktop/`。该导出操作独立于测试断言。
+运行 `cargo test --locked --release -p symply export_design_previews -- --ignored` 可将五页双主题、关闭悬停和两档窄窗 PNG 输出到 `.artifacts/ui/`。确认变化符合预期后再更新 `docs/screenshots/desktop/`。该导出操作独立于测试断言。
 
 [浅色关闭悬停](../screenshots/desktop/light-close-hover.png) · [深色关闭悬停](../screenshots/desktop/dark-close-hover.png)
 
 ## 验证边界
 
-离屏渲染只覆盖客户区，系统圆角、窗口阴影、真实多显示器切换与系统缩放需要在 Windows 上核对。常规测试和截图使用合成数据。本机模式读取 WHEA、TZ01 和 CPU 封装功耗，可选读取 NVIDIA GPU 温度与功耗。单独开启风扇采样会向原厂接口提交状态查询，可能改变 OMCC。不提供本机风扇调校，不安装后台服务或设置开机启动。
+离屏渲染只覆盖客户区，系统圆角、窗口阴影、真实多显示器切换与系统缩放需要在 Windows 上核对。常规测试和截图使用合成数据。本机模式读取 WHEA、TZ01 和 CPU 封装功耗，可选读取 NVIDIA GPU 温度与功耗。单独开启风扇采样会向原厂接口提交状态查询，可能改变 OMCC。本机[最高转速](fan.md)需另行确认，手动曲线仅供预览，不安装后台服务或设置开机启动。
