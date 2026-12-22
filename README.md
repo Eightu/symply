@@ -2,7 +2,7 @@
 
 A lightweight Windows laptop control center and hardware diagnostics project in Rust.
 
-The [desktop app](apps/desktop) uses Rust and Slint's software renderer. On Windows, the Chinese-language preview reads local WHEA hardware error events from the System log. It works offline and installs no drivers or services. The live overview shows firmware temperature and CPU package power on supported Windows systems and can read NVIDIA GPU temperature and power from the installed driver. Fan readings and tuning are still limited to **demo mode**, shown below.
+The [desktop app](apps/desktop) uses Rust and Slint's software renderer. On Windows, the Chinese-language preview reads local WHEA hardware error events from the System log. It works offline and installs no drivers or services. The live overview shows firmware temperature and CPU package power on supported Windows systems and can read NVIDIA GPU temperature and power from the installed driver. An experimental fan speed reader is available on one verified firmware configuration. The live **调校** page supports one-off launches and optional exact-path CPU scheduling rules. Hardware tuning remains simulated.
 
 | Light | Dark |
 |---|---|
@@ -33,16 +33,24 @@ The live overview reads ACPI thermal zone TZ01 every five seconds. **CPU 温度 
 
 On the live overview, **CPU 封装功耗** shows the average power of CPU package 0 over the last sampling interval. The Windows Energy Meter must expose `RAPL_Package0_PKG`. Wait one interval for the first reading. If the counter is unavailable, the app shows a dash and offers a retry. Leaving the overview, minimizing or hiding the window stops CPU sampling in both live modes. [RAPL monitoring and tests](docs/design/rapl.md)
 
+**核心负载** shows the busy time of each logical processor. Select a bar to see its Windows group, core index, sibling threads and, where available, Intel core type and x2APIC ID. A dash means no valid interval yet. The first version supports a single Windows processor group. The overview never applies scheduling changes. [CPU topology, sampling and tests](docs/design/processors.md)
+
 GPU sampling is off on first use because it can wake a discrete GPU. Choose **总览 → 开启采样** to enable it and **停止采样** to turn it off. The preference is stored in `%LOCALAPPDATA%\Symply\gpu.txt`. Use `--gpu` or `--no-gpu` to override it on launch. Sampling runs only while the live overview is visible, even in WHEA watch mode. One additional windowless Symply process hosts the driver while sampling and exits when sampling stops. [NVIDIA monitoring and tests](docs/design/gpu.md)
 
-Local monitoring displays up to 512 recent WHEA records. Coverage gaps and access failures are shown explicitly. No event XML is saved. Export previews contain local timestamps, event IDs, record numbers and selected numeric diagnostics. Review before sharing. [Monitoring design and verification](docs/design/whea.md)
+**Experimental fan RPM is off on every launch.** On Hasee QNLYS Series with BIOS SP161, choose **总览 → 风扇转速 → 本次开启** for this session only. A status request can set the firmware's OMCC flag. Avoid concurrent fan utilities. Symply sends no speed, curve or mode commands. Leaving the overview suspends sampling. **停止采样** stops requests without attempting to reset firmware state. [Safety limits and verification](docs/design/fan.md)
+
+Local monitoring displays up to 512 recent WHEA records. Coverage gaps and access failures are shown explicitly. No event XML is saved. On **稳定性 → 核心分布**, Symply compares processor events 18 and 19 with verified x2APIC IDs. An asterisk marks a comparison across kernel starts or an unknown start boundary. The counts identify reporting processors and cannot establish a root cause. Export previews include the filtered core distribution, mapping basis, local timestamps, event IDs, record numbers and selected numeric diagnostics. Review before sharing. [Monitoring design and verification](docs/design/whea.md)
 
 | Page | Try it |
 |---|---|
-| 总览 | Compare the last 24 hours and seven days, or explore simulated charts in demo mode. |
-| 稳定性 | Filter records by time, source and severity, inspect a row, copy a summary or preview an export. |
-| 调校 | In demo mode, select a preset, adjust a fan profile, confirm it and restore the preceding simulation. |
+| 总览 | Inspect logical CPU load and topology, compare WHEA counts over 24 hours and seven days, or explore simulated charts in demo mode. |
+| 稳定性 | Filter by time, source and severity. Select a physical core to inspect its newest matching event or preview a report. |
+| 调校 | In live mode, choose one physical core, select a trusted EXE or use Command Prompt, then press **规避并启动**. In demo mode, select a preset, adjust a fan profile, confirm it and restore the preceding simulation. |
 | 设置 | Choose the appearance, close behavior and refresh rate. Changes persist across launches. |
+
+In **调校 → 应用规则**, add a trusted executable to watch for new instances while Symply is running. The first entry enables monitoring. This experiment targets logical CPUs 4 and 5 only when verified as one physical core with stable APIC IDs. One-second snapshots may miss short-lived tasks. Pause to stop detection and attempt restoration. Rules persist locally. WHEA counts are system-wide.
+
+[Manual process scheduling](docs/design/scheduling.md) is opt-in and session-only. Launch with `--live --tuning`. **刷新状态** checks the retained process handle. **恢复主进程** restores that process alone. Existing descendants may keep their masks after restore or exit. No system-wide exclusion, boost change or crash prevention is implied.
 
 On Windows, drag the empty area of the integrated header to move the window. By default, Close hides Symply in the notification area. Click the tray icon or launch Symply again to restore the same window. Right-click the icon and choose **退出 Symply** to quit. Set **设置 → 关闭窗口 → 退出应用** to exit on close, or pass `--exit-on-close` for a single run. The preview stops its simulation timer while minimized or hidden. Manual pause survives a restore. Command-line display overrides apply to the first instance only.
 

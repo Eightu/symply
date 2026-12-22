@@ -8,7 +8,7 @@
 
 > 打开时看清机器近况，遇到异常能找到证据，决定调整时知道改了什么、怎样恢复。
 
-桌面预览已支持[本机 WHEA 只读监控](whea.md)。本机总览支持 [TZ01 固件温度](thermal.md)和 [Windows RAPL 封装功耗](rapl.md)，可选读取 [NVIDIA 显卡温度与功耗](gpu.md)。风扇转速、调校和三个对比原型仍使用模拟数据。已确定 Rust 与 Slint，外观支持跟随系统、浅色、深色。页面细节、能力范围和验收目标可在评审后调整。
+桌面预览已支持[本机 WHEA 只读监控](whea.md)。本机总览支持 [TZ01 固件温度](thermal.md)和 [Windows RAPL 封装功耗](rapl.md)，可选读取 [NVIDIA 显卡温度与功耗](gpu.md)。已接入[处理器拓扑和实时负载](processors.md)，[风扇转速](fan.md)为默认关闭的实验选项。本机调校页支持[按进程规避一个物理核](scheduling.md)。风扇调校和三个对比原型仍使用模拟数据。已确定 Rust 与 Slint，外观支持跟随系统、浅色、深色。页面细节、能力范围和验收目标可在评审后调整。
 
 ## 01　从一次使用看产品
 
@@ -48,7 +48,7 @@
 3. **标记观察**仅保存本地筛选条件，可随时取消。事件附近没有采样就显示“该时段无采样”。不会用现在的读数补历史数据。
 4. 默认导出可阅读的本地摘要。导出前列出范围、记录条数与字段，默认移除主机名、用户名、序列号和路径。原始记录需单独勾选并预览。由用户自行分享，无后台上传。
 
-**编号示例**　假设某条记录含 Local APIC ID 4。先验证该字段有效，再核对记录所属启动会话与拓扑。不能可靠映射就显示“APIC 4 · 无法关联逻辑处理器”。即使能关联，也只写“记录关联”，不写“CPU 4 故障”。历史记录跨启动且缺少当时拓扑时，保留原值。[Microsoft 对处理器错误记录有效位的说明](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_whea_xpf_processor_error_section)
+**编号示例**　假设某条记录含 Local APIC ID 4。先验证该字段有效，再核对记录所属启动会话与拓扑。若当前拓扑没有唯一匹配就显示“未匹配”，并说明原因。即使能关联，也只写“记录关联”，不写“CPU 4 故障”。跨启动或启动边界不明时保留原值，当前拓扑对照结果单列为参考。[Microsoft 对处理器错误记录有效位的说明](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-_whea_xpf_processor_error_section)
 
 ### 调校 · 有条件开放
 
