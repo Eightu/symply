@@ -17,6 +17,8 @@ mod events;
 #[cfg(windows)]
 mod fan;
 #[cfg(windows)]
+mod fan_control;
+#[cfg(windows)]
 mod gmwmi;
 #[cfg(windows)]
 mod gpu;
@@ -192,6 +194,14 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == gmwmi::power::fans::ARG)
+    {
+        gmwmi::power::fans::serve();
+        return Ok(());
+    }
+    #[cfg(windows)]
     let Some(_instance) = desktop::Instance::claim()? else {
         return Ok(());
     };
@@ -244,8 +254,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let stop_gpu = gpu::bind(&app);
         let stop_fan = fan::bind(&app);
         let finish_power = performance::bind(&app);
+        let finish_control = fan_control::bind(&app);
         let finish_launch = scheduling::bind(&app);
         let result = desktop::run(&app, _refresh);
+        finish_control();
         finish_power();
         finish_launch();
         stop_fan();

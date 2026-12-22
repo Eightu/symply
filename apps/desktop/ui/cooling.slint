@@ -117,7 +117,7 @@ export component Cooling inherits Rectangle {
     Small {
         x: Design.pad; y: 60px; width: root.inner;
         color: Session.live && Session.fan-warning ? Design.notice : Design.secondary;
-        text: Session.live ? (Session.fan-session ? "本次调速仅在前台有效，点击右下角可恢复自动。" : Session.fan-info != "" ? Session.fan-info : "方案仅供预览。保存方案和切换性能档不会启动调速。") : "仅供演示  ·  方案只保留在当前模拟会话。";
+        text: Session.live ? (Session.fan-session ? "本次调速仅在前台有效，点击右下角可恢复自动。" : Session.fan-info != "" ? Session.fan-info : "仅在本次确认后接管风扇。保存方案和切换性能档不会启动调速。") : "仅供演示  ·  方案只保留在当前模拟会话。";
     }
     Choices {
         x: Design.pad; y: 96px; width: root.inner; options: Session.profiles;
@@ -149,6 +149,32 @@ export component Cooling inherits Rectangle {
                     text: Session.cooling-valid ? Session.fan-strategies[Session.cooling-summary[i]] : "不可用";
                 }
             }
+        }
+    }
+    if Session.live && Session.cooling-kind != 2: Rectangle {
+        x: root.half + 2 * Design.pad; y: 370px; width: parent.width - self.x - Design.pad; height: 146px;
+        Small {
+            width: parent.width; height: 48px; wrap: word-wrap;
+            color: Session.fan-confirm ? Design.notice : Design.secondary;
+            text: Session.fan-session ? "当前会话可随时交还，最小化或退出也会恢复自动。" :
+                Session.cooling-kind == 0 ? "自动由原厂管理。未接管时，Symply 不改动现有风扇设置。" :
+                Session.fan-confirm ? "确认两路全速？最小化或退出会恢复自动。" :
+                "仅限当前性能档及常规外接电源。若已开启转速采样，将停止采样。";
+        }
+        if !Session.fan-session && Session.cooling-kind == 1: Action {
+            y: 68px; x: Session.fan-confirm ? 0px : parent.width - self.width;
+            width: 112px; outline: true; active: !Session.power-busy;
+            text: Session.fan-confirm ? "确认全速" : "本次最高";
+            activate => { if Session.fan-confirm { Session.fan-start(); } else { Session.fan-confirm = true; } }
+        }
+        if Session.fan-confirm && !Session.fan-session: Action {
+            y: 68px; x: parent.width - self.width; width: 88px; text: "取消";
+            activate => { Session.fan-confirm = false; }
+        }
+        if Session.fan-session: Action {
+            y: 68px; x: parent.width - self.width; width: 112px; outline: true;
+            active: !Session.fan-releasing; text: Session.fan-releasing ? "正在交还…" : "恢复自动";
+            activate => { Session.fan-auto(); }
         }
     }
     if !root.stacked: Rule { x: Design.pad + root.half; y: 172px; width: 1px; height: 332px; }

@@ -1,4 +1,7 @@
 //! Local-only SP161 performance protocol. No raw commands from UI or files.
+#[cfg(test)]
+mod fan_trial;
+pub(crate) mod fans;
 use super::{BUS, Meter, controllers};
 use crate::performance::{Context, Hardware, Mode, Result, Snapshot, Supply};
 use std::{

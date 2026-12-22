@@ -340,6 +340,14 @@ fn export_design_previews() {
         s.set_power_confirm(false);
         s.set_editing(true);
         crate::cooling::bind(&app, |_, _, _| {});
+        s.invoke_cooling_open(0);
+        s.invoke_cooling_strategy(1);
+        save(&format!("{label}-maximum"));
+        s.set_fan_confirm(true);
+        resize(window, 640., 720., 1.);
+        save(&format!("compact-{label}-maximum"));
+        resize(window, 1080., 720., 1.);
+        s.set_fan_confirm(false);
         s.invoke_cooling_open(1);
         s.invoke_cooling_strategy(2);
         save(&format!("{label}-cooling"));
