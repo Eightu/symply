@@ -59,18 +59,29 @@ fn parse(xml: &str) -> Option<Event> {
         .format("%Y-%m-%d %H:%M:%S %:z")
         .to_string();
     let number = |name: &str| -> Option<u32> {
-        let raw = root
-            .descendants()
-            .find(|n| {
+        let mut fields = root
+            .children()
+            .filter(|n| n.has_tag_name("EventData"))
+            .flat_map(|n| n.children())
+            .filter(|n| {
                 n.has_tag_name("Data")
                     && n.attribute("Name")
                         .is_some_and(|s| s.eq_ignore_ascii_case(name))
-            })?
-            .text()?
-            .trim();
+            });
+        let field = fields.next()?;
+        if fields.next().is_some() || field.children().count() != 1 {
+            return None;
+        }
+        let raw = field.text()?.trim();
         if let Some(hex) = raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
+            if !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return None;
+            }
             u32::from_str_radix(hex, 16).ok()
         } else {
+            if !raw.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
             raw.parse().ok()
         }
     };
@@ -176,6 +187,28 @@ impl Log {
             buf.resize((bytes as usize).div_ceil(2), 0);
         }
     }
+}
+
+// The most recent retained kernel start is a boundary for comparison only.
+// A missing record, a cleared channel or conflicting clocks cannot certify history.
+pub fn last_start() -> Option<(i64, u64)> {
+    let entry = Log::query(
+        w!("*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]"),
+        EvtQueryReverseDirection,
+    )
+    .ok()?
+    .next()
+    .ok()??;
+    let xml = entry.xml(&mut vec![0; 4096]).ok()?;
+    let doc = roxmltree::Document::parse(&xml).ok()?;
+    let system = doc
+        .root_element()
+        .children()
+        .find(|n| n.has_tag_name("System"))?;
+    Some((
+        timestamp(system)?,
+        field(system, "EventRecordID")?.parse().ok()?,
+    ))
 }
 
 fn history() -> Result<Snapshot, u32> {
@@ -328,6 +361,25 @@ mod tests {
             (1735689600, 801, Some(42), "已更正")
         );
         assert!(!format!("{e:?}").contains("secret"));
+        for raw in [
+            "0xffffffff",
+            "4294967296",
+            "+4",
+            "-1",
+            "0x+1",
+            "0x",
+            "",
+            "0X100000000",
+        ] {
+            assert_eq!(parse(&xml.replace("0x2A", raw)).unwrap().apic, None);
+        }
+        let duplicate = xml.replace("0x2A", r#"11</Data><Data Name="apicid">12"#);
+        assert_eq!(parse(&duplicate).unwrap().apic, None);
+        assert_eq!(
+            parse(&xml.replace("EventData", "UserData")).unwrap().apic,
+            None
+        );
+        assert_eq!(parse(&xml.replace("0x2A", "0")).unwrap().apic, Some(0));
         let unknown = parse(&xml.replace(">19<", ">9000<").replace("0x2A", "bad")).unwrap();
         assert_eq!((unknown.severity, unknown.apic), ("未分类", None));
         assert!(parse(&xml.replace(PROVIDER, "other")).is_none());
@@ -349,6 +401,31 @@ mod tests {
             assert_eq!(
                 (event.source, event.severity, event.apic),
                 (source, level, None)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "reads local WHEA history, kernel start and current processor topology"]
+    fn local_association() {
+        let snapshot = history().unwrap();
+        let started = std::time::Instant::now();
+        let index = crate::association::Index::local();
+        let lookup = started.elapsed();
+        let selected = crate::telemetry::select(&snapshot.rows, snapshot.now, 2, 0, 0);
+        let mapped = crate::association::analyze(&selected, Some(&index));
+        assert_eq!(mapped.rows.len(), selected.len());
+        println!("lookup={lookup:?} {}", mapped.summary);
+        for core in &mapped.cores {
+            println!(
+                "{} current={} reference={} {}",
+                core.name, core.current, core.reference, core.threads
+            );
+        }
+        for (event, row) in selected.iter().zip(&mapped.rows) {
+            println!(
+                "event={} apic={} {} {}",
+                event.id, row.apic, row.location, row.basis
             );
         }
     }

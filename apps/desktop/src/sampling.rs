@@ -93,6 +93,11 @@ impl Sampler {
         Rc::new(Self::default())
     }
 
+    // Workers can check for cancellation again immediately before dispatching I/O.
+    pub fn generation(&self) -> Arc<AtomicU64> {
+        self.epoch.clone()
+    }
+
     // The driver/query is created, used and dropped on the same thread. Only
     // owned results cross to Slint, and obsolete callbacks are discarded there.
     pub fn update<T, F>(
@@ -107,7 +112,7 @@ impl Sampler {
         F: FnMut(&mut Duration) -> Result<T, String> + 'static,
     {
         let s = app.global::<Session>();
-        let epoch = self.epoch.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        let epoch = self.epoch.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
         let mut slot = self.worker.borrow_mut();
         if !enable || !overview(&s) {
             if let Some(worker) = slot.as_ref() {
@@ -147,11 +152,13 @@ impl Sampler {
             .is_none_or(|worker| worker.commands.send(Some(request)).is_err())
         {
             slot.take();
+            drop(slot);
             present(&s, Err("采样线程不可用".into()));
         }
     }
 
     pub fn shutdown(&self) {
+        self.epoch.fetch_add(1, Ordering::AcqRel);
         if let Some(worker) = self.worker.take() {
             drop(worker.commands);
             // Only used after the event loop closes. Bound the wait for a stalled driver.

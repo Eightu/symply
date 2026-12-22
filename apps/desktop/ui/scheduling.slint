@@ -1,0 +1,78 @@
+import { Design, Head, Label, Small, Action, Rule } from "system.slint";
+import { Session } from "session.slint";
+
+export component Scheduling inherits Rectangle {
+    private property <int> columns: Design.schedule-columns(root.width);
+    private property <length> stride: Design.button + Design.gap;
+    private property <length> inner: root.width - 2 * Design.pad;
+    private property <length> pitch: (root.inner + Design.gap) / root.columns;
+    private property <length> below: 108px + root.stride * max(1, ceil(Session.core-options.length / root.columns));
+    private property <bool> editable: !Session.schedule-busy && !Session.managing;
+    callback rules();
+    Head { x: Design.pad; y: Design.pad; text: "核心规避"; }
+    Action {
+        x: root.width - Design.pad - 212px; y: Design.space;
+        text: "应用规则"; outline: true; activate => { root.rules(); }
+    }
+    Label {
+        x: Design.pad; y: 60px; color: Design.secondary;
+        text: "选择一个物理核。每格列出同核的逻辑 CPU，新程序将避开整组。";
+    }
+    Action {
+        x: root.width - Design.pad - self.width; y: Design.space;
+        text: "刷新状态"; link: true; active: !Session.schedule-busy;
+        activate => { Session.schedule-sync(); }
+    }
+    for item[i] in Session.core-options: Action {
+        x: Design.pad + Math.mod(i, root.columns) * root.pitch;
+        y: 108px + floor(i / root.columns) * root.stride;
+        width: root.pitch - Design.gap;
+        text: item; selected: i == Session.avoid-index;
+        active: root.editable; link: self.selected;
+        border-width: self.selected ? Design.focus-width : 1px;
+        border-color: self.selected ? Design.cpu : Design.rule;
+        activate => { Session.select-core(i); }
+    }
+    Label {
+        x: Design.pad; y: root.below + Design.gap; width: root.inner;
+        text: Session.avoid-detail == "" ? "尚未选择核心" : Session.avoid-detail;
+        color: Session.avoid-detail == "" ? Design.muted : Design.link;
+    }
+    Rule { x: Design.pad; y: root.below + 52px; width: root.inner; }
+    Head { x: Design.pad; y: root.below + 76px; text: "启动程序"; }
+    Action {
+        x: root.width - Design.pad - 212px; y: root.below + 72px;
+        text: "命令提示符"; link: true; active: root.editable;
+        activate => { Session.choose-program(true); }
+    }
+    Action {
+        x: root.width - Design.pad - self.width; y: root.below + 72px;
+        text: "选择 EXE…"; outline: true; active: root.editable;
+        activate => { Session.choose-program(false); }
+    }
+    Label {
+        x: Design.pad; y: root.below + 120px; width: root.inner;
+        text: Session.launch-path; color: Design.secondary;
+    }
+    Label {
+        x: Design.pad; y: root.below + 164px; width: root.inner - 156px; height: 52px;
+        wrap: word-wrap; text: Session.schedule-status;
+    }
+    Action {
+        x: root.width - Design.pad - self.width; y: root.below + 172px; width: 140px;
+        primary: true; text: Session.managing ? "恢复主进程" : "规避并启动";
+        active: !Session.schedule-busy && (Session.managing || (Session.avoid-index >= 0 && Session.launch-path != ""));
+        activate => {
+            if Session.managing { Session.restore-program(); }
+            else { Session.launch-program(); }
+        }
+    }
+    Small {
+        x: Design.pad; y: root.below + 236px; width: root.inner;
+        text: "只限制新进程，不改睿频。子进程通常继承限制，已运行的程序和系统驱动不受控。";
+    }
+    Small {
+        x: Design.pad; y: root.below + 260px; width: root.inner;
+        text: "退出 Symply 会保留限制。恢复仅针对主进程，已有子进程需从普通入口重新启动。";
+    }
+}

@@ -408,6 +408,7 @@ unsafe extern "system" fn window_proc(
             {
                 session.invoke_reload(false);
                 if msg == WM_POWERBROADCAST {
+                    session.invoke_rule_sync(true);
                     session.invoke_sync_sensors();
                 }
             }

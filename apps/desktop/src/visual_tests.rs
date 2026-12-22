@@ -210,6 +210,11 @@ fn export_design_previews() {
         {
             app.global::<Session>().set_page(i as i32);
             save(&format!("{label}-{page}"));
+            if i == 1 {
+                app.global::<Session>().set_by_core(true);
+                save(&format!("{label}-distribution"));
+                app.global::<Session>().set_by_core(false);
+            }
         }
         app.global::<Session>().set_page(0);
         window.dispatch_event(WindowEvent::PointerMoved {
@@ -224,6 +229,15 @@ fn export_design_previews() {
     save("compact-home");
     // Synthetic readings only. Never bind the native log or hardware providers here.
     let s = app.global::<Session>();
+    s.set_page(1);
+    s.set_open_record(true);
+    s.set_show_raw(true);
+    resize(window, 640., 712., 1.);
+    save("compact-association");
+    s.set_open_record(false);
+    s.set_show_raw(false);
+    s.set_page(0);
+    resize(window, 640., 480., 1.5);
     s.set_mode(1);
     s.set_listener("监听中".into());
     s.set_counts(telemetry::model(vec!["0".into(); 8]));
@@ -236,11 +250,100 @@ fn export_design_previews() {
     s.set_gpu_temperature("58".into());
     s.set_gpu_power("127.6".into());
     s.set_gpu_status("只读  ·  每秒更新".into());
+    s.set_processor_summary("8 P 核  ·  16 E 核  ·  32 个逻辑处理器".into());
+    s.set_processor_info(telemetry::model(
+        (0..32)
+            .map(|i| {
+                let efficient = i >= 16;
+                let detail = if efficient {
+                    format!(
+                        "E 核  ·  组 0  ·  核心索引 {i}  ·  无同核线程  ·  x2APIC {}",
+                        i + 32
+                    )
+                } else {
+                    format!(
+                        "P 核  ·  组 0  ·  核心索引 {}  ·  同核 CPU {}  ·  x2APIC {}",
+                        i / 2,
+                        i ^ 1,
+                        i + 8
+                    )
+                };
+                ProcessorInfo {
+                    efficient,
+                    detail: detail.into(),
+                }
+            })
+            .collect(),
+    ));
+    s.set_thread_loads(telemetry::model(vec![
+        22, 6, 48, 31, 73, 15, 10, 32, 54, 10, 15, 12, 40, 25, 6, 41, 14, 19, 32, 3, 11, 0, 23, 31,
+        8, 12, 37, 15, 21, 6, 10, 18,
+    ]));
     save("compact-gpu");
     resize(window, 1080., 720., 1.);
     for (theme, label) in [(1, "light"), (2, "dark")] {
         app.global::<Design>().set_appearance(theme);
+        s.set_fan_status("".into());
         save(&format!("{label}-gpu"));
+        s.set_fan_enabled(true);
+        s.set_cpu_rpm("2380".into());
+        s.set_gpu_rpm("2250".into());
+        s.set_fan_status("每 5 秒采样".into());
+        s.set_focused_cpu(4);
+        save(&format!("{label}-fan"));
+        s.set_focused_cpu(-1);
+        s.set_fan_enabled(false);
+    }
+    s.set_fan_enabled(true);
+    resize(window, 640., 480., 1.5);
+    save("compact-fan");
+    s.set_focused_cpu(25);
+    resize(window, 640., 960., 1.);
+    save("compact-load");
+    s.set_page(2);
+    s.set_fan_enabled(false);
+    s.set_core_options(telemetry::model(
+        (0..24)
+            .map(|i| {
+                if i < 8 {
+                    format!("P  {} / {}", 2 * i, 2 * i + 1).into()
+                } else {
+                    format!("E  {}", i + 8).into()
+                }
+            })
+            .collect(),
+    ));
+    s.set_avoid_index(1);
+    s.set_avoid_detail("避开 CPU 2、3  ·  CoreIndex 1  ·  APIC 8 / 9  ·  最多可用 30 / 32".into());
+    s.set_launch_path("C:\\Windows\\System32\\cmd.exe".into());
+    s.set_schedule_status("仅按本次选择启动，不保存规则".into());
+    resize(window, 640., 760., 1.);
+    save("compact-scheduling");
+    resize(window, 1080., 720., 1.);
+    for (theme, label) in [(1, "light"), (2, "dark")] {
+        app.global::<Design>().set_appearance(theme);
+        save(&format!("{label}-scheduling"));
+        s.set_rules_view(true);
+        s.set_rules_enabled(true);
+        s.set_app_rules(telemetry::model(
+            ["python.exe", "MSBuild.exe", "cl.exe"]
+                .iter()
+                .enumerate()
+                .map(|(i, name)| AppRule {
+                    name: (*name).into(),
+                    path: format!("C:\\Development\\Tools\\{name}").into(),
+                    enabled: i != 2,
+                    count: i32::from(i == 0),
+                })
+                .collect(),
+        ));
+        s.set_rule_status("监测中  ·  受限 1  ·  本次应用 3  ·  跳过 0  ·  外部改动 0".into());
+        s.set_rule_counts("监测以来  ·  目标核 1  ·  其他 APIC 0".into());
+        save(&format!("{label}-rules"));
+        resize(window, 640., 660., 1.25);
+        save(&format!("compact-{label}-rules"));
+        resize(window, 1080., 720., 1.);
+        s.set_rules_view(false);
     }
     app.hide().unwrap();
 }
@@ -268,23 +371,35 @@ fn live_readings_stay_in_separate_columns_above_whea() {
             s.set_cpu_power("—".into());
             s.set_gpu_temperature("—".into());
             s.set_gpu_power("—".into());
-            for index in 0..4 {
+            s.set_fan_enabled(true);
+            s.set_cpu_rpm("—".into());
+            s.set_gpu_rpm("—".into());
+            for index in 0..6 {
                 let before = window.take_snapshot().unwrap();
                 match index {
                     0 => s.set_zone_temperature("105".into()),
                     1 => s.set_cpu_power("156.7".into()),
                     2 => s.set_gpu_temperature("65".into()),
-                    _ => s.set_gpu_power("127.6".into()),
+                    3 => s.set_gpu_power("127.6".into()),
+                    4 => s.set_cpu_rpm("15000".into()),
+                    _ => s.set_gpu_rpm("15000".into()),
                 }
                 let after = window.take_snapshot().unwrap();
                 let mut changed = false;
                 let w = before.width() as usize;
-                let left = start + index as f32 * column;
+                let left = start + (index % 4) as f32 * column;
                 for (i, (old, new)) in before.as_slice().iter().zip(after.as_slice()).enumerate() {
                     if old != new {
                         let y = (i / w) as f32 / scale;
                         let x = (i % w) as f32 / scale;
-                        assert!((92.0..150.0).contains(&y), "metric row moved to {y}");
+                        let row = if index < 4 {
+                            92.0..150.0
+                        } else if width < 926. {
+                            277.0..320.0
+                        } else {
+                            197.0..240.0
+                        };
+                        assert!(row.contains(&y), "metric {index} moved to {y}");
                         assert!(
                             (left - 1.0..left + column).contains(&x),
                             "metric {index} at {x} in {width}"
@@ -293,6 +408,56 @@ fn live_readings_stay_in_separate_columns_above_whea() {
                     }
                 }
                 assert!(changed);
+            }
+        }
+    }
+    app.hide().unwrap();
+}
+
+#[test]
+fn a_load_update_only_changes_the_corresponding_bar() {
+    let app = render_preview();
+    let s = app.global::<Session>();
+    s.set_mode(1);
+    let window = app.window();
+    for (width, scale, n, index) in [
+        (640., 1.5, 18, 17),
+        (925., 1., 32, 31),
+        (926., 1.25, 32, 4),
+        (1080., 1., 64, 63),
+    ] {
+        resize(window, width, 720., scale);
+        let start = if width < 800. { 33. } else { 37. };
+        let columns = if width < 926. { 16 } else { 32 };
+        let cell = (width - 2. * start) / columns as f32;
+        let left = start + cell * (index % columns) as f32;
+        let top = if width < 926. { 369. } else { 289. } + 112. * (index / columns) as f32;
+        s.set_processor_info(telemetry::model(vec![ProcessorInfo::default(); n]));
+        for theme in [1, 2] {
+            app.global::<Design>().set_appearance(theme);
+            let mut loads = vec![0; n];
+            s.set_thread_loads(telemetry::model(loads.clone()));
+            let mut before = window.take_snapshot().unwrap();
+            for value in [100, -1, 0] {
+                loads[index] = value;
+                s.set_thread_loads(telemetry::model(loads.clone()));
+                let after = window.take_snapshot().unwrap();
+                let w = before.width() as usize;
+                let mut changed = false;
+                for (i, (a, b)) in before.as_slice().iter().zip(after.as_slice()).enumerate() {
+                    if a != b {
+                        let x = (i % w) as f32 / scale;
+                        let y = (i / w) as f32 / scale;
+                        assert!(
+                            (left - 1.0..left + cell + 1.).contains(&x)
+                                && (top - 1.0..top + 86.).contains(&y),
+                            "CPU {index} changed ({x}, {y}) outside its bar at width {width}"
+                        );
+                        changed = true;
+                    }
+                }
+                assert!(changed, "missing CPU {index} at {width}");
+                before = after;
             }
         }
     }

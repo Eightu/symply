@@ -1,4 +1,5 @@
 import { Design, Head, Label, Small, Action, Rule } from "system.slint";
+import { LiveLoad } from "load.slint";
 import { Session } from "session.slint";
 
 export component Monitor inherits Rectangle {
@@ -52,6 +53,50 @@ export component Monitor inherits Rectangle {
         }
         Rectangle {
             x: 0px; y: root.compact ? 80px : 0px;
+            width: parent.width; height: parent.height - self.y;
+            Rule { y: 88px; }
+            Rectangle {
+                y: 88px; width: parent.width; height: 80px;
+                if !Session.fan-enabled: Head {
+                    y: Design.inset; width: parent.width - 108px; font-size: Design.nav;
+                    text: Session.fan-status == "" ? "风扇转速  ·  实验性" : "风扇转速  ·  " + Session.fan-status;
+                    color: Session.fan-status == "" ? Design.ink : Design.notice;
+                }
+                if !Session.fan-enabled: Small {
+                    y: 42px; width: parent.width - 108px; color: Design.secondary;
+                    text: "原厂查询可能将 OMCC 置为 1，请勿与其他风扇控制软件同时使用";
+                }
+                if Session.fan-enabled: Rectangle {
+                    x: 0px; width: parent.width - 108px; height: parent.height;
+                    for name[i] in ["CPU 风扇", "GPU 风扇"]: Rectangle {
+                        x: i * root.metrics / 4; width: root.metrics / 4;
+                        Label { y: Design.inset; text: name; color: Design.secondary; }
+                        speed := Head {
+                            y: 36px; text: i == 0 ? Session.cpu-rpm : Session.gpu-rpm;
+                            font-family: Design.latin; font-size: Design.count-small;
+                        }
+                        if speed.text != "—": Small {
+                            x: speed.width + Design.gap; y: 42px; text: "RPM";
+                            font-family: Design.latin; color: Design.secondary;
+                        }
+                    }
+                    Head { x: root.metrics / 2; y: Design.inset; text: "GMWMI  ·  实验性"; font-size: Design.nav; }
+                    Small { x: root.metrics / 2; y: 42px; text: Session.fan-status; }
+                }
+                Action {
+                    x: parent.width - 88px; y: (parent.height - self.height) / 2; width: 88px; outline: true;
+                    text: Session.fan-enabled ? "停止采样" : "本次开启";
+                    activate => { Session.fan-toggle(); }
+                }
+            }
+        }
+        load-panel := LiveLoad {
+            x: 0px; y: root.compact ? 248px : 168px;
+            compact: root.compact; width: parent.width;
+            height: Design.load-height(root.compact, Session.thread-loads.length);
+        }
+        Rectangle {
+            x: 0px; y: load-panel.y + load-panel.height - 88px;
             width: parent.width; height: parent.height - self.y;
             Rule { y: 88px; }
             Head { y: 104px; text: "硬件稳定性"; height: Design.button; }

@@ -43,15 +43,15 @@ impl Event {
                 .into(),
             record_id: self.record.to_string().into(),
             description: self.detail.as_str().into(),
+            ..Default::default()
         }
     }
 }
 
-pub fn select(events: &[Event], now: i64, period: i32, category: i32, level: i32) -> Vec<Record> {
+pub fn select(events: &[Event], now: i64, period: i32, category: i32, level: i32) -> Vec<&Event> {
     events
         .iter()
         .filter(|event| event.matches(now, period, category, level))
-        .map(Event::row)
         .collect()
 }
 

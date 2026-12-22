@@ -1,0 +1,77 @@
+import { Design, Head, Label, Small, Action, Rule } from "system.slint";
+import { Session } from "session.slint";
+
+export component Rules inherits Rectangle {
+    callback back();
+    callback records();
+    private property <length> inner: root.width - 2 * Design.pad;
+    Head { x: Design.pad; y: Design.pad; text: "应用规则"; }
+    Action {
+        x: root.width - Design.pad - 332px; y: Design.space;
+        text: "单次启动"; link: true; activate => { root.back(); }
+    }
+    Action {
+        x: root.width - Design.pad - 220px; y: Design.space;
+        text: Session.rules-enabled ? "暂停并恢复" : "启用监测";
+        active: Session.app-rules.length > 0; outline: true;
+        activate => { Session.rule-edit(0, -1); }
+    }
+    Action {
+        x: root.width - Design.pad - self.width; y: Design.space; width: 108px;
+        text: "添加规则…"; primary: true;
+        activate => { Session.rule-edit(1, -1); }
+    }
+    Label {
+        x: Design.pad; y: 64px; width: root.inner;
+        text: "避开 CPU 4、5  ·  每秒检查新进程，短任务可能错过。首条规则添加后自动启用。";
+        color: Design.secondary;
+    }
+    Label {
+        x: Design.pad; y: 96px; width: root.inner;
+        text: Session.rule-status; font-weight: Design.semibold;
+    }
+    Small {
+        x: Design.pad; y: 124px; width: root.inner;
+        text: Session.rule-message != "" ? Session.rule-message : "关闭到托盘后继续监测。暂停、移除或正常退出时尝试恢复，子进程可能保留限制。";
+        color: Session.rule-message != "" ? Design.notice : Design.muted;
+    }
+    Rule { x: Design.pad; width: root.inner; y: 164px; }
+    Head { x: Design.pad; y: 184px; text: "WHEA"; }
+    Label {
+        x: Design.pad + 84px; y: 188px; width: root.inner - 184px;
+        text: Session.rule-counts;
+    }
+    Action {
+        x: root.width - Design.pad - self.width; y: 180px;
+        text: "查看记录 ↗"; link: true; activate => { root.records(); }
+    }
+    Small {
+        x: Design.pad; y: 220px; width: root.inner;
+        text: "按目标核 APIC 统计系统事件 18 / 19，无法归因到具体程序。记录不会改变调度规则。";
+    }
+    if Session.app-rules.length == 0: Label {
+        x: Design.pad; y: 280px; text: "尚未添加应用。请选择可信的本地 EXE 文件。"; color: Design.muted;
+    }
+    for item[i] in Session.app-rules: Rectangle {
+        x: Design.pad; width: root.inner;
+        y: 264px + i * Design.rule-row; height: Design.rule-row;
+        Rule { width: parent.width; }
+        Label {
+            x: 0px; y: Design.inset; width: parent.width - 184px;
+            text: item.name + (item.count > 0 ? "  ·  " + item.count + " 个进程受限" : "");
+            font-weight: Design.semibold;
+        }
+        Small {
+            x: 0px; y: 40px; width: parent.width; text: item.path;
+        }
+        Action {
+            x: parent.width - 168px; y: Design.gap; width: 88px;
+            text: item.enabled ? "停用" : "启用"; link: true;
+            activate => { Session.rule-edit(2,i); }
+        }
+        Action {
+            x: parent.width - self.width; y: Design.gap; width: 72px;
+            text: "移除"; activate => { Session.rule-edit(3,i); }
+        }
+    }
+}

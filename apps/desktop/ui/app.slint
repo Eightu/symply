@@ -3,9 +3,11 @@ import { Session } from "session.slint";
 import { Monitor } from "monitor.slint";
 import { Overview } from "overview.slint";
 import { Stability } from "stability.slint";
+import { Rules } from "rules.slint";
+import { Scheduling } from "scheduling.slint";
 import { Tuning } from "tuning.slint";
 import { Settings } from "settings.slint";
-export { Session, Reading, Record } from "session.slint";
+export { Session, Reading, Record, CoreSummary, ProcessorInfo, AppRule } from "session.slint";
 export { Design } from "system.slint";
 
 export component AppWindow inherits Window {
@@ -36,8 +38,10 @@ export component AppWindow inherits Window {
     background: @linear-gradient(110deg, Design.cool, Design.pearl);
     private property <length> margin: root.width < Design.compact-width ? Design.gap : Design.inset;
     private property <length> tab: min(Design.tab-width, (root.width - 280px) / 4);
-    private property <length> content-h: max(body.height, Session.live && Session.page == 0 ? (body.width < Design.monitor-width ? 692px : 612px) : Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
-        : Session.page == 1 ? 564px : Session.page == 2 ? (root.width < 900px ? 904px : 580px) : 604px);
+    private property <length> content-h: max(body.height, Session.live && Session.page == 0 ? (body.width < Design.monitor-width ? 772px : 692px)
+        + Design.load-height(body.width < Design.monitor-width, Session.thread-loads.length) : Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
+        : Session.page == 1 ? (body.width < 800px ? 604px : 564px) : Session.page == 2 && Session.live ?
+            (Session.rules-view ? Design.rules-height(Session.app-rules.length) : Design.schedule-height(body.width, Session.core-options.length)) : Session.page == 2 ? (root.width < 900px ? 904px : 580px) : 604px);
     Rectangle {
         background: @linear-gradient(180deg, Design.warm.transparentize(1) 38%, Design.warm 94%);
     }
@@ -91,6 +95,7 @@ export component AppWindow inherits Window {
     function go(i: int) {
         if (Session.page != i) {
             Session.page = i;
+            if (i == 1) { Session.resolve-topology(); }
             Session.sync-sensors();
             if (i == 0 && !Session.live) { Session.chart(Session.metric); }
             body.content-y = 0px;
@@ -120,9 +125,14 @@ export component AppWindow inherits Window {
                 records => {Session.filter(0,0,0); root.go(1);}
             }
             if Session.page == 1: Stability { x: 0px; y: 0px; width: body.width; height: root.content-h; }
-            if Session.page == 2 && Session.live: Label {
-                width: parent.width; y: 140px; horizontal-alignment: center;
-                text: "本机监控为只读模式。可在设置中切换到模拟数据体验调校。";
+            if Session.page == 2 && Session.live && Session.rules-view: Rules {
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
+                back => { Session.rules-view = false; body.content-y = 0px; }
+                records => { Session.filter(2,1,0); root.go(1); }
+            }
+            if Session.page == 2 && Session.live && !Session.rules-view: Scheduling {
+                rules => { Session.rules-view = true; body.content-y = 0px; Session.rule-refresh(); }
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
             }
             if Session.page == 2 && !Session.live: Tuning { x: 0px; y: 0px; width: body.width; height: root.content-h; }
             if Session.page == 3: Settings { x: 0px; y: 0px; width: body.width; height: root.content-h; }
@@ -157,6 +167,6 @@ export component AppWindow inherits Window {
     }
     if Session.page != 0 || Session.live: Small {
         x: root.width - 145px; width: 120px; y: root.height - Design.footer; height: Design.footer;
-        horizontal-alignment: right; text: Session.live || Session.page == 1 ? "只读" : "模拟设备";
+        horizontal-alignment: right; text: Session.live && Session.page == 2 ? "进程调度" : Session.live && Session.fan-enabled ? "实验性风扇采样" : Session.live || Session.page == 1 ? "只读" : "模拟设备";
     }
 }

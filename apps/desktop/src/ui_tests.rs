@@ -58,6 +58,12 @@ fn desktop_flow() {
     assert_eq!(s.get_page(), 1);
     click(208., 306.);
     assert_eq!(s.get_event_index(), 1);
+    click(530., 646.);
+    assert!(s.get_by_core());
+    click(208., 268.);
+    assert_eq!(s.get_event_index(), 0);
+    assert!(!s.get_by_core());
+    assert_eq!(s.get_events().row_data(0).unwrap().cpu.as_str(), "2");
     click(989., 96.);
     assert!(s.get_report().contains("2 条记录"));
     click(72., 630.);
@@ -103,6 +109,8 @@ fn desktop_flow() {
     assert_eq!(s.get_page(), 1);
     click(220., 300.);
     assert!(s.get_open_record());
+    click(78., 212.);
+    assert!(!s.get_open_record());
     s.invoke_filter(0, 2, 0);
     assert_eq!(s.get_events().row_count(), 0);
     assert!(!s.get_open_record());
@@ -130,6 +138,57 @@ fn desktop_flow() {
     click(149., 127.);
     click(305., 127.);
     assert_eq!(retries.get(), 4);
+
+    // Exercise both hit targets without ever binding the firmware provider.
+    assert!(!s.get_fan_enabled());
+    let weak = app.as_weak();
+    s.on_fan_toggle(move || {
+        let app = weak.unwrap();
+        let s = app.global::<Session>();
+        s.set_fan_enabled(!s.get_fan_enabled());
+    });
+    for (width, y) in [(1080., 201.), (640., 281.)] {
+        app.window().set_size(LogicalSize::new(width, 480.));
+        click(width - 81., y);
+        assert!(s.get_fan_enabled(), "width={width}");
+        click(width - 81., y);
+        assert!(!s.get_fan_enabled());
+    }
+    app.hide().unwrap();
+}
+
+#[test]
+fn live_load_hit_targets_follow_the_model() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    let s = app.global::<Session>();
+    s.set_mode(1);
+    app.show().unwrap();
+    let w = app.window();
+    for (width, n, index, x, y) in [
+        (1080., 32, 4, 178., 336.),
+        (1080., 12, 11, 1001., 336.),
+        (640., 32, 25, 374., 529.),
+        (640., 18, 17, 87., 529.),
+        (1080., 64, 63, 1027., 440.),
+    ] {
+        w.set_size(LogicalSize::new(width, 720.));
+        s.set_processor_info(telemetry::model(vec![ProcessorInfo::default(); n]));
+        s.set_thread_loads(telemetry::model(vec![-1; n]));
+        let click = || {
+            let position = LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            w.dispatch_event(WindowEvent::PointerMoved { position });
+            w.dispatch_event(WindowEvent::PointerPressed { position, button });
+            w.dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        click();
+        assert_eq!(s.get_focused_cpu(), index, "width={width}, count={n}");
+        s.set_thread_loads(telemetry::model(vec![0; n]));
+        assert_eq!(s.get_focused_cpu(), index);
+        click();
+        assert_eq!(s.get_focused_cpu(), -1);
+    }
     app.hide().unwrap();
 }
 

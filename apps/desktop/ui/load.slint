@@ -1,0 +1,75 @@
+import { Design, Hit, Head, Small, Rule, Action } from "system.slint";
+import { Session } from "session.slint";
+
+export component LoadBars inherits Rectangle {
+    in property <[int]> values;
+    in property <bool> compact;
+    in property <bool> live;
+    in-out property <int> choice: -1;
+    private property <int> count: root.values.length;
+    private property <int> columns: max(1, min(root.count, Design.load-columns(root.compact)));
+    private property <int> rows: max(1, ceil(root.count / root.columns));
+    for index in root.count: Hit {
+        private property <int> load: root.values[index];
+        private property <bool> efficient: root.live && index < Session.processor-info.length && Session.processor-info[index].efficient;
+        width: parent.width / root.columns;
+        height: parent.height / root.rows;
+        x: self.width * Math.mod(index, root.columns);
+        y: floor(index / root.columns) * self.height;
+        name: "CPU " + index + " 负载 " + (self.load < 0 ? "未知" : self.load + "%")
+            + (root.live && index < Session.processor-info.length ? " " + Session.processor-info[index].detail : "");
+        selected: root.choice == index;
+        step(s) => { root.choice = Math.mod((root.choice < 0 ? index : root.choice) + s + root.count, max(1, root.count)); }
+        activate => { root.choice = root.choice == index ? -1 : index; }
+        if root.live && self.load >= 0: Rectangle {
+            x: (parent.width - self.width) / 2; y: 4px;
+            width: min(8px, parent.width / 4); height: parent.height - 32px;
+            border-radius: self.width / 2; background: Design.rule;
+        }
+        if self.load >= 0: Rectangle {
+            width: min(8px, parent.width / 4);
+            height: max(root.live ? 2px : 0px, (parent.height - 32px) * parent.load / 100);
+            y: parent.height - self.height - 28px; x: (parent.width - self.width) / 2;
+            border-radius: self.width / 2;
+            background: root.live && parent.selected ? Design.cpu : parent.efficient ? Design.outline : Design.load;
+        }
+        if self.load < 0: Small {
+            y: parent.height - 52px; width: parent.width; horizontal-alignment: center; text: "—";
+        }
+        Small {
+            width: parent.width; y: parent.height - 26px; horizontal-alignment: center;
+            text: root.live || parent.over || parent.selected || Math.mod(index, 4) == 0 ? "" + index : "";
+        }
+    }
+}
+
+export component LiveLoad inherits Rectangle {
+    in property <bool> compact;
+    private property <int> index: Session.focused-cpu;
+    private property <bool> valid: root.index >= 0 && root.index < Session.processor-info.length && root.index < Session.thread-loads.length;
+    Rule {}
+    Head { y: Design.space; text: "核心负载"; }
+    Small {
+        x: 96px; y: 20px; width: parent.width - 96px; horizontal-alignment: right;
+        text: Session.processor-summary;
+    }
+    if Session.load-failed: Action {
+        x: parent.width - 72px; y: Design.inset; width: 72px;
+        outline: true; text: "重试"; activate => { Session.cpu-sync(); }
+    }
+    if Session.thread-loads.length > 0: LoadBars {
+        x: 0px; y: Design.header; height: parent.height - 88px; width: parent.width;
+        live: true; compact: root.compact;
+        values: Session.thread-loads;
+        choice <=> Session.focused-cpu;
+    }
+    Small {
+        y: parent.height - 34px; width: parent.width;
+        color: Session.load-failed ? Design.notice : root.valid ? Design.secondary : Design.muted;
+        text: Session.load-failed ? "当前无法获取处理器拓扑或负载" :
+            root.valid ? "CPU " + root.index + "    " + (Session.thread-loads[root.index] < 0 ? "—" : Session.thread-loads[root.index] + "%")
+                + "    ·    " + Session.processor-info[root.index].detail :
+            Session.thread-loads.length == 0 ? "正在识别处理器…" :
+            "选择逻辑处理器查看拓扑" + (Session.load-status == "" ? "" : "    ·    " + Session.load-status);
+    }
+}

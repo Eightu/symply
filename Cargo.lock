@@ -4594,6 +4594,7 @@ dependencies = [
  "raw-window-handle",
  "roxmltree",
  "slint",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

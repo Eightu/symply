@@ -4,16 +4,23 @@ use std::{path::PathBuf, rc::Rc, time::Duration};
 
 slint::slint! {
     #[edition = "1.19"]
-    export { AppWindow, Session, Reading, Record, Design } from "../ui/app.slint";
+    export { AppWindow, Session, Reading, Record, CoreSummary, Design, ProcessorInfo, AppRule } from "../ui/app.slint";
 }
 
+mod association;
 #[cfg(windows)]
 mod cpu;
 #[cfg(windows)]
 mod desktop;
 mod events;
 #[cfg(windows)]
+mod fan;
+#[cfg(windows)]
+mod gmwmi;
+#[cfg(windows)]
 mod gpu;
+#[cfg(windows)]
+mod load;
 #[cfg(windows)]
 mod nvml;
 #[cfg(windows)]
@@ -24,10 +31,14 @@ mod probe;
 mod rapl;
 #[cfg(windows)]
 mod sampling;
+#[cfg(windows)]
+mod scheduling;
 mod simulation;
 mod telemetry;
 #[cfg(windows)]
 mod thermal;
+#[cfg(windows)]
+mod topology;
 #[cfg(test)]
 mod ui_tests;
 #[cfg(test)]
@@ -98,6 +109,7 @@ fn bind(app: &AppWindow) -> Rc<Timer> {
         let demo_before = !s.get_live();
         s.set_mode(mode);
         s.set_period(0);
+        s.set_by_core(false);
         s.set_level(0);
         s.set_category(0);
         s.set_report("".into());
@@ -219,7 +231,11 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let stop_cpu = cpu::bind(&app);
         let stop_gpu = gpu::bind(&app);
+        let stop_fan = fan::bind(&app);
+        let finish_launch = scheduling::bind(&app);
         let result = desktop::run(&app, _refresh);
+        finish_launch();
+        stop_fan();
         stop_cpu();
         stop_gpu();
         result

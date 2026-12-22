@@ -40,7 +40,7 @@ fn matches_cpu(vendor: &str, model: &str, bios: &str) -> bool {
         && bios.trim().eq_ignore_ascii_case("SP161")
 }
 
-fn cpu_zone() -> bool {
+pub fn is_qnlys_sp161() -> bool {
     let vendor = bios_value("SystemManufacturer").unwrap_or_default();
     let model = bios_value("SystemProductName").unwrap_or_default();
     let bios = bios_value("BIOSVersion").unwrap_or_default();
@@ -67,7 +67,7 @@ impl Meter {
     pub fn open() -> Result<Self, &'static str> {
         Ok(Self {
             query: Query::open::<12>(THERMAL_ZONE, ZONE, [HIGH_PRECISION_TEMPERATURE], 4)?,
-            is_cpu: cpu_zone(),
+            is_cpu: is_qnlys_sp161(),
             failures: 0,
         })
     }
