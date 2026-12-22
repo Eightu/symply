@@ -1,11 +1,12 @@
 //! Offline demo. No sensors, event log or device APIs.
+use crate::{
+    AppWindow,
+    telemetry::{Event, model},
+};
 use crate::{Reading, Session};
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle, TimerMode};
+use std::{cell::RefCell, time::Duration};
 use std::{collections::VecDeque, fmt::Write, rc::Rc};
-
-pub fn model<T: 'static + Clone>(rows: Vec<T>) -> ModelRc<T> {
-    Rc::new(VecModel::from(rows)).into()
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Profile {
@@ -141,6 +142,143 @@ impl Demo {
         ));
     }
 }
+
+pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
+    let s = app.global::<Session>();
+    let demo = Rc::new(RefCell::new(Demo::default()));
+    demo.borrow().sync_profile(&s);
+    demo.borrow().render(&s);
+
+    let w = app.as_weak();
+    let state = demo.clone();
+    timer.start(
+        TimerMode::Repeated,
+        Duration::from_secs(s.get_interval() as u64),
+        move || {
+            let Some(app) = w.upgrade() else { return };
+            let s = app.global::<Session>();
+            if s.get_live() {
+                return;
+            }
+            let mut d = state.borrow_mut();
+            d.advance(s.get_interval() as u64);
+            if s.get_page() == 0 {
+                d.render(&s);
+            }
+        },
+    );
+    if s.get_paused() {
+        timer.stop();
+    }
+    let w = app.as_weak();
+    let t = timer.clone();
+    s.on_toggle_pause(move || {
+        let app = w.unwrap();
+        let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
+        s.set_paused(!s.get_paused());
+        if s.get_paused() {
+            t.stop()
+        } else {
+            t.restart()
+        }
+    });
+    let w = app.as_weak();
+    let state = demo.clone();
+    s.on_chart(move |metric| {
+        let app = w.unwrap();
+        let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
+        s.set_metric(metric);
+        s.set_inspecting(-1);
+        state.borrow().render(&s);
+    });
+    let w = app.as_weak();
+    let edit = move |op: fn(&mut Demo, usize, i32), i: usize, value: i32| {
+        let app = w.unwrap();
+        let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
+        let mut d = demo.borrow_mut();
+        op(&mut d, i, value);
+        d.sync_profile(&s);
+        s.set_message("".into());
+        if !s.get_changed_profile() {
+            d.render(&s);
+        }
+    };
+    let preset = edit.clone();
+    s.on_preset(move |mode| preset(|d, m, _| d.draft = Profile::new(m), mode as usize, 0));
+    let adjust = edit.clone();
+    s.on_adjust(move |i, step| adjust(|d, i, n| d.draft.adjust(i, n), i as usize, step));
+    let discard = edit.clone();
+    s.on_discard(move || discard(|d, _, _| d.draft = d.current, 0, 0));
+    let restore = edit.clone();
+    s.on_restore(move || restore(|d, _, _| d.draft = d.previous.unwrap_or(d.current), 0, 0));
+    let w = app.as_weak();
+    s.on_apply_profile(move || {
+        let app = w.unwrap();
+        let s = app.global::<Session>();
+        if s.get_live() {
+            return;
+        }
+        if s.get_changed_profile() && s.get_confirm_apply() {
+            edit(|d, _, _| d.apply(), 0, 0);
+            s.set_message("已应用到模拟设备".into());
+        }
+    });
+}
+
+pub fn events() -> Vec<Event> {
+    [
+        (
+            "14:32:08",
+            "处理器",
+            19,
+            Some(4),
+            102,
+            "模拟处理器事件",
+            1672,
+        ),
+        (
+            "09:16:42",
+            "处理器",
+            19,
+            Some(5),
+            99,
+            "模拟处理器事件",
+            20598,
+        ),
+        (
+            "3 天前 11:03",
+            "设备",
+            17,
+            None,
+            98,
+            "PCI Express 设备记录",
+            273420,
+        ),
+    ]
+    .into_iter()
+    .map(|(clock, source, id, apic, record, detail, age)| Event {
+        clock: clock.to_owned(),
+        source,
+        severity: "已更正",
+        id,
+        apic,
+        record,
+        detail: detail.to_owned(),
+        time: DEMO_NOW - age,
+    })
+    .collect()
+}
+
+pub const DEMO_NOW: i64 = 7 * 86400;
 
 #[cfg(test)]
 mod tests {

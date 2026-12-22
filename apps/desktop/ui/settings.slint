@@ -32,8 +32,8 @@ export component Settings inherits Rectangle {
         }
 
         Group { y: 234px; text: "采样与显示"; }
-        Label { y: 279px; text: "前台刷新频率"; }
-        Small { y: 303px; text: "趋势图始终覆盖最近 60 秒"; }
+        Label { y: 279px; text: Session.live ? "功耗与 GPU 采样频率" : "模拟刷新频率"; }
+        Small { y: 303px; text: Session.live ? "热区每 5 秒读取，仅在总览可见时采样" : "趋势图始终覆盖最近 60 秒"; }
         Choices {
             x: parent.width - 188px; width: 188px; y: 282px;
             options: ["1 Hz","0.5 Hz"]; current: Session.interval - 1;
@@ -41,8 +41,17 @@ export component Settings inherits Rectangle {
         }
         Group { y: 362px; text: "数据与隐私"; }
         Label { y: 402px; text: "数据来源"; }
-        Label { y: 402px; width: parent.width; horizontal-alignment: right; text: "模拟数据   ·   本地运行"; color: Design.secondary; }
-        Small { y: 436px; text: "仅保存窗口与显示偏好。退出后清空模拟调校，手动导出的摘要保留。"; }
+        Choices {
+            x: parent.width - 340px; y: 396px; width: 340px; current: Session.mode;
+            options: ["模拟数据","本机","本机 + 后台"];
+            choose(i) => { Session.source(i); }
+        }
+        Small {
+            y: 440px; width: parent.width; height: 42px; wrap: word-wrap;
+            text: Session.mode == 0 ? "离线演示，不读取系统日志。切换来源会重置模拟调校。" :
+                Session.mode == 1 ? "只读本机 WHEA。最小化或收进托盘后暂停，恢复时补读。不上传日志。" :
+                "隐藏窗口时继续等待 WHEA 事件。仅在手动导出时保存摘要。";
+        }
         Group { y: 494px; text: "关于"; }
         Label { y: 536px; text: "Symply     0.1.0    /    预览版"; }
         Label { y: 536px; width: parent.width; horizontal-alignment: right; text: "Rust   +   Slint"; color: Design.secondary; }

@@ -1,12 +1,90 @@
+export struct AppRule {
+    name: string, path: string, enabled: bool, count: int
+}
+export struct ProcessorInfo {
+    efficient: bool, detail: string
+}
 export struct Reading {
     cpu: int, gpu: int, watts: string, rpm: int, power: float
 }
 export struct Record {
-    clock: string, source: string, severity: string, event: string, origin: string,
-    apic: string, record-id: string, description: string
+    clock: string, short-time: string, source: string, severity: string, event: string, origin: string,
+    apic: string, record-id: string, description: string,
+    cpu: string, location: string, peers: string, basis: string
+}
+export struct CoreSummary {
+    name: string, threads: string, current: int, reference: int, first: int
 }
 export global Session {
     in-out property <int> page;
+    in-out property <int> mode;
+    out property <bool> live: mode != 0;
+    in-out property <bool> foreground: true;
+    in-out property <int> epoch;
+    in-out property <bool> gpu-enabled;
+    in-out property <bool> gpu-failed;
+    in-out property <string> zone-temperature: "—";
+    in-out property <bool> zone-is-cpu;
+    in-out property <bool> zone-failed;
+    in-out property <string> cpu-power: "—";
+    in-out property <bool> cpu-failed;
+    in-out property <[ProcessorInfo]> processor-info;
+    in-out property <[int]> thread-loads;
+    in-out property <string> processor-summary;
+    in-out property <string> load-status;
+    in-out property <bool> load-failed;
+    in-out property <int> focused-cpu: -1;
+    in-out property <bool> fan-enabled;
+    in-out property <string> cpu-rpm: "—";
+    in-out property <string> gpu-rpm: "—";
+    in-out property <string> fan-status;
+    callback fan-toggle();
+    callback fan-sync();
+    callback fan-watch();
+    callback cpu-sync();
+    in-out property <[string]> core-options;
+    in-out property <int> avoid-index: -1;
+    in-out property <string> avoid-detail;
+    in-out property <string> launch-path;
+    in-out property <string> schedule-status;
+    in-out property <bool> schedule-busy;
+    in-out property <bool> managing;
+    in-out property <bool> rules-view;
+    in-out property <bool> rules-enabled;
+    in-out property <[AppRule]> app-rules;
+    in-out property <string> rule-status;
+    in-out property <string> rule-counts;
+    in-out property <string> rule-message;
+    callback rule-sync(bool);
+    callback rule-refresh();
+    callback rule-edit(int,int);
+    callback rule-whea(string,int,int) -> string;
+    callback schedule-sync();
+    callback select-core(int);
+    callback choose-program(bool);
+    callback launch-program();
+    callback restore-program();
+    public function sync-sensors() {
+        root.cpu-sync();
+        root.gpu-sync();
+        root.fan-sync();
+        root.schedule-sync();
+        root.rule-sync(false);
+    }
+    in-out property <string> gpu-name: "NVIDIA GPU";
+    in-out property <string> gpu-status: "开启后可能唤醒独显";
+    in-out property <string> gpu-temperature: "—";
+    in-out property <string> gpu-power: "—";
+    callback gpu-toggle();
+    callback gpu-sync();
+    in-out property <bool> unseen;
+    in-out property <string> listener;
+    in-out property <string> event-status;
+    in-out property <string> home-status;
+    in-out property <[string]> counts;
+    in-out property <[Record]> recent;
+    callback reload(bool);
+    callback source(int);
     in-out property <bool> paused;
     in-out property <bool> to-tray: true;
     in-out property <bool> tray-ready;
@@ -21,6 +99,10 @@ export global Session {
     in-out property <int> inspecting: -1;
 
     in-out property <[Record]> events;
+    in-out property <[CoreSummary]> core-summary;
+    in-out property <string> match-summary;
+    in-out property <bool> by-core;
+    callback resolve-topology();
     in-out property <int> period;
     in-out property <int> category;
     in-out property <int> level;

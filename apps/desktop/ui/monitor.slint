@@ -1,0 +1,153 @@
+import { Design, Head, Label, Small, Action, Rule } from "system.slint";
+import { LiveLoad } from "load.slint";
+import { Session } from "session.slint";
+
+export component Monitor inherits Rectangle {
+    callback records(int);
+    private property <bool> compact: root.width < Design.monitor-width;
+    private property <length> metrics: (root.width - 2*Design.pad) * (root.compact ? 1 : 0.64);
+    Rectangle {
+        x: Design.pad; y: Design.pad;
+        width: parent.width - 2*Design.pad; height: parent.height - 2*Design.pad;
+        for caption[i] in [Session.zone-is-cpu ? "CPU 温度 (EC)" : "热区 TZ01", "CPU 封装功耗", "GPU 温度", "GPU 功耗"]: Rectangle {
+            x: i * root.metrics / 4; y: 0px; width: root.metrics / 4; height: 76px;
+            private property <bool> failed: i == 0 ? Session.zone-failed : Session.cpu-failed;
+            private property <bool> missing: i < 2 && value.text == "—";
+            Label { text: caption; color: Design.secondary; }
+            value := Label {
+                y: Design.pad; height: Design.header; font-size: Design.number-small;
+                font-family: Design.latin; text: i == 0 ? Session.zone-temperature : i == 1 ? Session.cpu-power
+                    : i == 2 ? Session.gpu-temperature : Session.gpu-power;
+            }
+            if self.missing: Small {
+                x: value.width + Design.gap; y: 44px; text: parent.failed ? "不可用" : "采集中";
+            }
+            if self.missing && self.failed: Action {
+                x: 84px; y: 36px; width: 48px; link: true;
+                text: "重试"; activate => { Session.cpu-sync(); }
+            }
+            if !self.missing: Small {
+                x: value.width + Design.gap; y: 44px; font-size: Design.nav;
+                font-family: Design.latin; text: i == 0 || i == 2 ? "°C" : "W";
+            }
+        }
+        if !root.compact: Rule { x: root.metrics; height: 72px; width: 1px; }
+        Rectangle {
+            x: root.compact ? 0px : root.metrics + Design.space; y: root.compact ? 80px : 0px;
+            width: parent.width - self.x; height: 76px;
+            Head { text: Session.gpu-name; width: parent.width; font-size: Design.nav; }
+            Small {
+                y: 42px; width: parent.width - (Session.gpu-failed ? 156px : 96px);
+                text: Session.gpu-status;
+                color: Session.gpu-failed ? Design.notice : Design.secondary;
+            }
+            if Session.gpu-failed: Action {
+                x: parent.width - 152px; y: 34px; width: 60px; link: true;
+                text: "重试"; activate => { Session.gpu-sync(); }
+            }
+            Action {
+                x: parent.width - 88px; y: 34px; width: 88px; outline: true;
+                text: Session.gpu-enabled ? "停止采样" : "开启采样";
+                activate => { Session.gpu-toggle(); }
+            }
+        }
+        Rectangle {
+            x: 0px; y: root.compact ? 80px : 0px;
+            width: parent.width; height: parent.height - self.y;
+            Rule { y: 88px; }
+            Rectangle {
+                y: 88px; width: parent.width; height: 80px;
+                if !Session.fan-enabled: Head {
+                    y: Design.inset; width: parent.width - 108px; font-size: Design.nav;
+                    text: Session.fan-status == "" ? "风扇转速  ·  实验性" : "风扇转速  ·  " + Session.fan-status;
+                    color: Session.fan-status == "" ? Design.ink : Design.notice;
+                }
+                if !Session.fan-enabled: Small {
+                    y: 42px; width: parent.width - 108px; color: Design.secondary;
+                    text: "原厂查询可能将 OMCC 置为 1，请勿与其他风扇控制软件同时使用";
+                }
+                if Session.fan-enabled: Rectangle {
+                    x: 0px; width: parent.width - 108px; height: parent.height;
+                    for name[i] in ["CPU 风扇", "GPU 风扇"]: Rectangle {
+                        x: i * root.metrics / 4; width: root.metrics / 4;
+                        Label { y: Design.inset; text: name; color: Design.secondary; }
+                        speed := Head {
+                            y: 36px; text: i == 0 ? Session.cpu-rpm : Session.gpu-rpm;
+                            font-family: Design.latin; font-size: Design.count-small;
+                        }
+                        if speed.text != "—": Small {
+                            x: speed.width + Design.gap; y: 42px; text: "RPM";
+                            font-family: Design.latin; color: Design.secondary;
+                        }
+                    }
+                    Head { x: root.metrics / 2; y: Design.inset; text: "GMWMI  ·  实验性"; font-size: Design.nav; }
+                    Small { x: root.metrics / 2; y: 42px; text: Session.fan-status; }
+                }
+                Action {
+                    x: parent.width - 88px; y: (parent.height - self.height) / 2; width: 88px; outline: true;
+                    text: Session.fan-enabled ? "停止采样" : "本次开启";
+                    activate => { Session.fan-toggle(); }
+                }
+            }
+        }
+        load-panel := LiveLoad {
+            x: 0px; y: root.compact ? 248px : 168px;
+            compact: root.compact; width: parent.width;
+            height: Design.load-height(root.compact, Session.thread-loads.length);
+        }
+        Rectangle {
+            x: 0px; y: load-panel.y + load-panel.height - 88px;
+            width: parent.width; height: parent.height - self.y;
+            Rule { y: 88px; }
+            Head { y: 104px; text: "硬件稳定性"; height: Design.button; }
+            Small { x: 128px; y: 111px; text: "Windows  ·  WHEA-Logger"; }
+            Action {
+                x: parent.width - 96px; y: 104px; width: 96px; text: "刷新"; active: Session.listener != "连接中"; outline: true;
+                activate => { Session.reload(false); }
+            }
+            for period[i] in ["过去 24 小时", "过去 7 天"]: Rectangle {
+                x: i * (parent.width + Design.section) / 2;
+                width: (parent.width - Design.section) / 2;
+                y: 152px; height: 156px;
+                Label { text: period; color: Design.secondary; }
+                Action {
+                    x: parent.width - 92px; width: 96px; y: -4px;
+                    text: "查看记录  →"; link: true; activate => { root.records(i == 0 ? 0 : 2); }
+                }
+                Label {
+                    y: 24px; height: 56px; text: Session.counts[i*4];
+                    font-family: Design.latin; font-size: Design.number;
+                }
+                for name[j] in ["已更正","未更正","未分类"]: Rectangle {
+                    x: j * parent.width / 3; width: parent.width / 3; y: 88px; height: 60px;
+                    Small { text: name; }
+                    Label { y: 24px; text: Session.counts[i*4+j+1]; font-size: Design.heading; }
+                }
+            }
+            Rule { x: parent.width / 2; y: 152px; height: 138px; width: 1px; }
+            Rule { y: 308px; }
+            Head { y: 324px; text: "最近记录"; }
+            Small {
+                y: 328px; width: parent.width; horizontal-alignment: right;
+                text: Session.home-status != "" ? Session.home-status : "过去 7 天   ·   本地时间";
+                color: Session.home-status != "" ? Design.notice : Design.muted;
+            }
+            if Session.recent.length == 0: Label {
+                y: 408px; width: parent.width; horizontal-alignment: center; color: Design.secondary;
+                text: Session.home-status == "" ? "过去 7 天没有 WHEA 记录" : "暂无可显示的记录";
+            }
+            for row[i] in Session.recent: Rectangle {
+                width: parent.width; y: 364px + i*40px; height: 40px;
+                Label { y: 9px; text: row.short-time; color: Design.secondary; }
+                Label { x: parent.width * 0.28; y: 9px; text: row.source; }
+                Label { x: parent.width * 0.44; y: 9px; text: row.severity; }
+                Label { x: parent.width * 0.62; y: 9px; text: "事件 " + row.event; color: Design.secondary; }
+                Label {
+                    y: 9px; width: parent.width; horizontal-alignment: right;
+                    text: row.apic == "—" ? "—" : "APIC " + row.apic;
+                }
+                Rule { y: 39px; }
+            }
+        }
+    }
+}

@@ -46,6 +46,7 @@ git diff --cached --check
 |---|---|
 | 缺陷修复 | 保留能捕获原问题的回归用例，说明触发条件和预期结果。 |
 | UI | 参照[桌面验收标准](docs/design/desktop.md)检查双主题、窄窗、缩放、选中及悬停。用 `cargo test --locked --release -p symply export_design_previews -- --ignored` 导出到 `.artifacts/ui/`，逐张核对后只更新有意变化的参考图。 |
+| 事件监控 | 先用合成数据验证过滤、日志覆盖、去重、来源切换和隐私。按[专项说明](docs/design/whea.md)核对本机读取和通知，保留未验证项，禁止诱发硬件故障。 |
 | 窗口与托盘 | 实机检查拖动、四边缩放、最大化与还原、重复启动、收进托盘再打开、彻底退出。离屏测试无法覆盖 Windows 合成器。 |
 | 性能 | 写明版本、模式、缩放、采样时长和基线。分开报告窗口被发现、首次可交互、托盘恢复与空闲 CPU。参见[测量说明](README.md#reproduce-the-measurements)。 |
 | 依赖及构建 | 检查 Cargo.lock 差异、包体和许可。运行全工作区检查，确认各对比程序仍能编译。 |

@@ -157,6 +157,9 @@ fn attach(app: &AppWindow, refresh: Rc<Timer>, attempt: u8) {
             }
         }
         shell.register_icon(app);
+        let session = app.global::<Session>();
+        session.set_foreground(IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0);
+        session.invoke_sync_sensors();
         app.on_caption_action(move |action| {
             let command = match action {
                 0 => SC_MINIMIZE,
@@ -170,6 +173,21 @@ fn attach(app: &AppWindow, refresh: Rc<Timer>, attempt: u8) {
     }
 }
 
+pub fn tray_status(text: &str) {
+    let shell = SHELL.with(|slot| slot.borrow().clone());
+    if let Some(shell) = shell {
+        let mut data = shell.icon_data();
+        data.uFlags = NIF_TIP | NIF_SHOWTIP;
+        data.szTip.fill(0);
+        for (to, from) in data.szTip.iter_mut().take(127).zip(text.encode_utf16()) {
+            *to = from
+        }
+        // SAFETY: runs on the UI thread, the shell copies the bounded tooltip synchronously.
+        unsafe {
+            Shell_NotifyIconW(NIM_MODIFY, &data);
+        }
+    }
+}
 impl Desktop {
     fn icon_data(&self) -> NOTIFYICONDATAW {
         let mut data = NOTIFYICONDATAW {
@@ -201,7 +219,26 @@ impl Desktop {
         }
     }
     fn update_refresh(&self, app: &AppWindow, visible: bool) {
-        if !visible || app.global::<Session>().get_paused() {
+        let s = app.global::<Session>();
+        if s.get_foreground() != visible {
+            s.set_foreground(visible);
+            s.invoke_sync_sensors();
+            tray_status(if visible {
+                "Symply"
+            } else if !s.get_live() {
+                "Symply · 模拟已暂停"
+            } else if s.get_mode() == 1 {
+                "Symply · WHEA 已暂停"
+            } else if s.get_listener() == "监听中" {
+                "Symply · WHEA 后台监听中"
+            } else {
+                "Symply · WHEA 尚未连接"
+            });
+            if s.get_live() && (visible || s.get_mode() != 2) {
+                s.invoke_reload(false);
+            }
+        }
+        if !visible || s.get_live() || s.get_paused() {
             self.refresh.stop();
         } else if !self.refresh.running() {
             self.refresh.restart();
@@ -366,6 +403,15 @@ unsafe extern "system" fn window_proc(
                 );
             }
             WM_SHOWWINDOW => shell.update_refresh(&app, wp != 0 && IsIconic(hwnd) == 0),
+            WM_TIMECHANGE | WM_POWERBROADCAST
+                if (msg == WM_TIMECHANGE || wp == 18) && session.get_live() =>
+            {
+                session.invoke_reload(false);
+                if msg == WM_POWERBROADCAST {
+                    session.invoke_rule_sync(true);
+                    session.invoke_sync_sensors();
+                }
+            }
             WM_NCHITTEST => return shell.hit(&app, lp) as isize,
             WM_NCMOUSEMOVE => {
                 let over = wp as u32 == HTMAXBUTTON;

@@ -17,6 +17,23 @@ export global Design {
     out property <length> footer: unit * 10;
     out property <length> tab-width: unit * 24;
     out property <length> compact-width: 800px;
+    out property <length> monitor-width: 900px;
+    public pure function load-columns(compact: bool) -> int {
+        return compact ? 16 : 32;
+    }
+    public pure function load-height(compact: bool, count: int) -> length {
+        return 88px + 112px * ceil(count / root.load-columns(compact));
+    }
+    public pure function schedule-columns(w: length) -> int {
+        return w < root.monitor-width ? 5 : 8;
+    }
+    out property <length> rule-row: unit * 19;
+    public pure function rules-height(count: int) -> length {
+        return 316px + max(1, count) * root.rule-row;
+    }
+    public pure function schedule-height(w: length, count: int) -> length {
+        return 412px + (root.button + root.gap) * max(1, ceil(count / root.schedule-columns(w)));
+    }
     out property <length> status-width: 920px;
     out property <length> control-radius: 7px;
     out property <length> group-radius: 8px;

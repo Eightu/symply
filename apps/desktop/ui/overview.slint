@@ -1,4 +1,5 @@
 import { Design, Hit, Action, Label, Small, Head, Rule, Glyph } from "system.slint";
+import { LoadBars } from "load.slint";
 import { Session, Reading } from "session.slint";
 
 component Metric inherits Hit {
@@ -203,26 +204,13 @@ export component Overview inherits Rectangle {
         }
         Label {
             x: parent.width - 164px; y: 16px; width: 164px; horizontal-alignment: right;
-            text: "32 个逻辑处理器"; color: Design.secondary;
+            text: Session.loads.length + " 个逻辑处理器"; color: Design.secondary;
         }
-        for load[i] in Session.loads: Hit {
-            width: parent.width / (root.narrow ? 16 : 32);
-            height: (parent.height - 54px) / (root.narrow ? 2 : 1);
-            x: self.width * (root.narrow ? Math.mod(i,16) : i);
-            y: 46px + (root.narrow && i >= 16 ? self.height : 0px);
-            name: "CPU " + i + " 负载 " + load + "%";
-            selected: Session.selected-core == i;
-            step(s) => { Session.selected-core = Math.mod((Session.selected-core < 0 ? i : Session.selected-core) + s + 32,32); }
-            activate => { Session.selected-core = Session.selected-core == i ? -1 : i; }
-            Rectangle {
-                width: min(8px,parent.width/4); height: (parent.height - 32px)*load/100;
-                y: parent.height - self.height - 28px; x: (parent.width - self.width)/2;
-                border-radius: self.width/2; background: Design.load;
-            }
-            Small {
-                width: parent.width; y: parent.height - 26px; horizontal-alignment: center;
-                text: parent.over || parent.selected || Math.mod(i,4) == 0 ? "" + i : "";
-            }
+        LoadBars {
+            x: 0px; y: 46px; width: parent.width; height: parent.height - 54px;
+            compact: root.narrow;
+            choice <=> Session.selected-core;
+            values: Session.loads;
         }
     }
 }

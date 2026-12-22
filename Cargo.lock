@@ -4586,11 +4586,15 @@ dependencies = [
 name = "symply"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "clipboard-win",
  "i-slint-backend-testing",
+ "libloading",
  "png",
  "raw-window-handle",
+ "roxmltree",
  "slint",
+ "windows",
  "windows-sys 0.61.2",
 ]
 
