@@ -5,6 +5,81 @@ use slint::{
 };
 
 #[test]
+fn performance_requires_two_distinct_clicks_at_both_widths() {
+    i_slint_backend_testing::init_no_event_loop();
+    let app = AppWindow::new().unwrap();
+    let s = app.global::<Session>();
+    s.set_mode(1);
+    s.set_page(2);
+    let actions = Rc::new(RefCell::new(Vec::new()));
+    let captured = actions.clone();
+    s.on_power_request(move |i| captured.borrow_mut().push(i));
+    app.show().unwrap();
+    let window = app.window();
+    let click = |x: f32, y: f32| {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        window.dispatch_event(WindowEvent::PointerMoved { position });
+        window.dispatch_event(WindowEvent::PointerPressed { position, button });
+        window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    for width in [640., 1080.] {
+        window.set_size(LogicalSize::new(width, 720.));
+        cooling::bind(&app, |_, _, _| panic!("unexpected demo change"));
+        s.set_page(3);
+        s.set_power_ready(false);
+        s.set_power_confirm(false);
+        s.set_power_draft(-1);
+        actions.borrow_mut().clear();
+        click(width / 2., 24.);
+        assert!(s.get_power_view());
+        click(width - 205., 84.);
+        assert_eq!(*actions.borrow(), [-1]);
+        click(width / 2., 210.);
+        assert_eq!(s.get_power_draft(), -1);
+        s.set_power_ready(true);
+        s.set_power_ec(0);
+        click(width / 2., 210.);
+        assert_eq!(s.get_power_draft(), 1);
+        click(width - 110., 558.);
+        assert!(s.get_power_confirm());
+        click(width - 110., 558.);
+        assert_eq!(*actions.borrow(), [-1]);
+        click(width - 110., 210.);
+        assert_eq!(s.get_power_draft(), 2);
+        click(width - 110., 558.);
+        click(width - 260., 558.);
+        assert_eq!(*actions.borrow(), [-1, 2]);
+        // Editing another plan has no path to a power request or process launch.
+        click(width - 92., 84.);
+        assert!(s.get_editing());
+        assert_eq!(s.get_cooling_mode(), 2);
+        click(width / 2., 162.);
+        assert_eq!(s.get_cooling_mode(), 1);
+        click(if width > 900. { 295. } else { 180. }, 238.);
+        assert_eq!(s.get_cooling_kind(), 1);
+        assert_eq!(s.get_cooling_targets().row_data(1), Some(100));
+        click(width / 2. + 90., 24.);
+        assert!(!s.get_fan_confirm());
+        assert_eq!(s.get_page(), 3);
+        click(width / 2., 24.);
+        assert!(s.get_editing());
+        s.invoke_cooling_save();
+        assert!(!s.get_cooling_dirty());
+        assert_eq!(s.get_cooling_summary().row_data(1), Some(1));
+        assert_eq!(s.get_cooling_summary().row_data(2), Some(0));
+        assert_eq!(*actions.borrow(), [-1, 2]);
+        click(width - 92., 84.);
+        assert!(!s.get_editing());
+        click(110., 300.);
+        assert_eq!(s.get_cooling_mode(), 0);
+        assert!(s.get_editing());
+        click(width - 92., 84.);
+    }
+    app.hide().unwrap();
+}
+
+#[test]
 fn desktop_flow() {
     i_slint_backend_testing::init_no_event_loop();
     let app = AppWindow::new().unwrap();
@@ -25,7 +100,7 @@ fn desktop_flow() {
         window.dispatch_event(WindowEvent::PointerReleased { position, button });
     };
     assert_eq!(app.invoke_caption_hit(220., 28.), 1);
-    assert_eq!(app.invoke_caption_hit(490., 28.), 0);
+    assert_eq!(app.invoke_caption_hit(444., 28.), 0);
     let actions = Rc::new(RefCell::new(Vec::new()));
     let seen = actions.clone();
     app.on_caption_action(move |button| seen.borrow_mut().push(button));
@@ -54,7 +129,7 @@ fn desktop_flow() {
     assert_eq!(s.get_metric(), 2);
     click(170., 620.);
     assert_eq!(s.get_selected_core(), 4);
-    click(490., 28.);
+    click(444., 28.);
     assert_eq!(s.get_page(), 1);
     click(208., 306.);
     assert_eq!(s.get_event_index(), 1);
@@ -68,13 +143,13 @@ fn desktop_flow() {
     assert!(s.get_report().contains("2 条记录"));
     click(72., 630.);
     assert!(s.get_report().is_empty());
-    click(591., 28.);
+    click(540., 28.);
     assert_eq!(s.get_page(), 2);
     click(235., 243.);
     assert_eq!(s.get_draft(), 0);
     assert_eq!(s.get_applied(), 1);
-    click(691., 28.);
-    assert_eq!(s.get_page(), 3);
+    click(732., 28.);
+    assert_eq!(s.get_page(), 4);
     click(868., 200.);
     assert_eq!(app.global::<Design>().get_appearance(), 2);
     click(866., 252.);
@@ -82,7 +157,7 @@ fn desktop_flow() {
     click(756., 252.);
     assert!(s.get_to_tray());
     assert!(s.get_paused());
-    click(591., 28.);
+    click(540., 28.);
     click(982., 636.);
     assert!(s.get_confirm_apply());
     click(982., 636.);
@@ -92,13 +167,15 @@ fn desktop_flow() {
     assert_eq!(s.get_applied(), 0);
     click(233., 475.);
     assert!(s.get_editing());
+    click(453., 238.);
+    assert_eq!(s.get_cooling_kind(), 2);
     let before = s.get_curve().row_data(0).unwrap();
-    click(548., 249.);
+    click(540., 335.);
     assert_eq!(s.get_curve().row_data(0), Some(before + 1));
-    click(251., 249.);
+    click(245., 335.);
     let adjusted = s.get_curve().row_data(0).unwrap();
     assert!(adjusted > before + 1 && adjusted <= s.get_curve().row_data(1).unwrap());
-    click(400., 28.);
+    click(348., 28.);
     click(1036., 700.);
     assert!(!s.get_paused());
     click(1036., 700.);

@@ -3,7 +3,10 @@ use crate::{
     AppWindow,
     telemetry::{Event, model},
 };
-use crate::{Reading, Session};
+use crate::{
+    Reading, Session,
+    cooling::{self, Plan, Plans},
+};
 use slint::{ComponentHandle, TimerMode};
 use std::{cell::RefCell, time::Duration};
 use std::{collections::VecDeque, fmt::Write, rc::Rc};
@@ -11,32 +14,33 @@ use std::{collections::VecDeque, fmt::Write, rc::Rc};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Profile {
     pub mode: usize,
-    pub curve: [i32; 5],
+    pub fan: Plan,
 }
 impl Profile {
     pub fn new(mode: usize) -> Self {
         Self {
             mode,
-            curve: [
-                [15, 20, 32, 55, 90],
-                [20, 32, 47, 74, 100],
-                [32, 45, 65, 86, 100],
-            ][mode],
+            fan: cooling::defaults()[mode],
         }
     }
-    pub fn adjust(&mut self, i: usize, delta: i32) {
-        let floor = if i > 0 { self.curve[i - 1] } else { 10 };
-        let ceil = self.curve.get(i + 1).copied().unwrap_or(100);
-        self.curve[i] = (self.curve[i] + delta).clamp(floor, ceil);
-    }
-    fn rpm(self, cpu: i32) -> i32 {
+    fn rpm(self, cpu: i32, gpu: i32) -> i32 {
+        if let Some(duty) = self.fan.target(0, cpu).max(self.fan.target(1, gpu)) {
+            return 500 + duty * 40;
+        }
+        // Synthetic automatic response. No OEM curve or calibrated RPM implied.
+        let curve = [
+            [15, 20, 32, 55, 90],
+            [20, 32, 47, 74, 100],
+            [32, 45, 65, 86, 100],
+        ][self.mode];
         let slot = (((cpu - 30) / 15) as usize).min(3);
-        let duty = self.curve[slot]
-            + (self.curve[slot + 1] - self.curve[slot]) * (cpu - 30 - slot as i32 * 15) / 15;
+        let duty =
+            curve[slot] + (curve[slot + 1] - curve[slot]) * (cpu - 30 - slot as i32 * 15) / 15;
         500 + duty * 40
     }
 }
 pub struct Demo {
+    plans: Plans,
     pub current: Profile,
     pub draft: Profile,
     pub previous: Option<Profile>,
@@ -47,6 +51,7 @@ impl Default for Demo {
     fn default() -> Self {
         let current = Profile::new(1);
         Self {
+            plans: cooling::defaults(),
             current,
             draft: current,
             previous: None,
@@ -73,7 +78,7 @@ fn sample(tick: u64, p: Profile) -> Reading {
         gpu,
         power,
         watts: format!("{power:.1}").into(),
-        rpm: p.rpm(cpu),
+        rpm: p.rpm(cpu, gpu),
     }
 }
 
@@ -96,8 +101,7 @@ impl Demo {
         s.set_can_restore(self.previous.is_some());
         s.set_draft(self.draft.mode as i32);
         s.set_changed_profile(self.current != self.draft);
-        s.set_custom(self.draft != Profile::new(self.draft.mode));
-        s.set_curve(model(self.draft.curve.to_vec()));
+        s.set_demo_kind(self.draft.fan.strategy as i32);
         s.set_confirm_apply(false);
     }
     pub fn render(&self, s: &Session) {
@@ -146,6 +150,16 @@ impl Demo {
 pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
     let s = app.global::<Session>();
     let demo = Rc::new(RefCell::new(Demo::default()));
+    let saved = demo.clone();
+    cooling::bind(app, move |s, plans, mode| {
+        let mut d = saved.borrow_mut();
+        d.plans = plans;
+        d.draft = Profile {
+            mode,
+            fan: plans[mode],
+        };
+        d.sync_profile(s);
+    });
     demo.borrow().sync_profile(&s);
     demo.borrow().render(&s);
 
@@ -213,9 +227,18 @@ pub fn bind(app: &AppWindow, timer: &Rc<slint::Timer>) {
         }
     };
     let preset = edit.clone();
-    s.on_preset(move |mode| preset(|d, m, _| d.draft = Profile::new(m), mode as usize, 0));
-    let adjust = edit.clone();
-    s.on_adjust(move |i, step| adjust(|d, i, n| d.draft.adjust(i, n), i as usize, step));
+    s.on_preset(move |mode| {
+        preset(
+            |d, m, _| {
+                d.draft = Profile {
+                    mode: m,
+                    fan: d.plans[m],
+                }
+            },
+            mode as usize,
+            0,
+        )
+    });
     let discard = edit.clone();
     s.on_discard(move || discard(|d, _, _| d.draft = d.current, 0, 0));
     let restore = edit.clone();
@@ -294,8 +317,8 @@ mod tests {
     fn drafts_are_reversible() {
         let mut d = Demo::default();
         let orig = d.current;
-        d.draft.adjust(1, 80);
-        assert_eq!(d.draft.curve[1], 47);
+        d.draft.fan.strategy = cooling::Strategy::Maximum;
+        assert_eq!(d.draft.rpm(50, 40), 4500);
         assert_eq!(d.current, orig);
         d.apply();
         d.draft = d.previous.unwrap();

@@ -18,7 +18,7 @@ const INTERVAL: Duration = Duration::from_secs(5);
 const DEADLINE: Duration = Duration::from_secs(12);
 
 fn active(s: &Session) -> bool {
-    sampling::overview(s) && s.get_fan_enabled()
+    sampling::overview(s) && s.get_fan_enabled() && !s.get_fan_session()
 }
 
 fn clear(s: &Session) {
@@ -96,7 +96,7 @@ pub fn bind(app: &AppWindow) -> impl FnOnce() + use<> {
     s.on_fan_toggle(move || {
         let app = w.unwrap();
         let s = app.global::<Session>();
-        if sampling::overview(&s) {
+        if sampling::overview(&s) && !s.get_fan_session() {
             toggle.failed.store(false, Ordering::Release);
             s.set_fan_enabled(!s.get_fan_enabled());
             s.set_fan_status("".into());
@@ -180,7 +180,7 @@ mod tests {
         assert!(!s.get_fan_enabled());
         for mode in 0..3 {
             s.set_mode(mode);
-            for page in 0..4 {
+            for page in 0..5 {
                 s.set_page(page);
                 for visible in [true, false] {
                     s.set_foreground(visible);

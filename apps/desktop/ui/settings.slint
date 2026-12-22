@@ -48,7 +48,7 @@ export component Settings inherits Rectangle {
         }
         Small {
             y: 440px; width: parent.width; height: 42px; wrap: word-wrap;
-            text: Session.mode == 0 ? "离线演示，不读取系统日志。切换来源会重置模拟调校。" :
+            text: Session.mode == 0 ? "离线演示，不读取系统日志。切换来源会重置模拟方案。" :
                 Session.mode == 1 ? "只读本机 WHEA。最小化或收进托盘后暂停，恢复时补读。不上传日志。" :
                 "隐藏窗口时继续等待 WHEA 事件。仅在手动导出时保存摘要。";
         }

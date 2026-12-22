@@ -1,6 +1,28 @@
 import { Design, Head, Label, Small, Action, Rule } from "system.slint";
 import { Session } from "session.slint";
 
+export component DemoScheduling inherits Rectangle {
+    private property <int> excluded: -1;
+    Head { x: Design.pad; y: Design.pad; text: "核心规避预览"; }
+    Label {
+        x: Design.pad; y: 64px; color: Design.secondary;
+        text: "示例拓扑  ·  选择一对逻辑 CPU，预览启动时的可用范围。";
+    }
+    for pair[i] in ["0 / 1","2 / 3","4 / 5","6 / 7","8 / 9","10 / 11","12 / 13","14 / 15"]: Action {
+        width: (root.width - 2 * Design.pad - 3 * Design.gap) / 4;
+        x: Design.pad + Math.mod(i, 4) * (self.width + Design.gap);
+        y: 112px + floor(i / 4) * (Design.button + Design.gap);
+        text: pair; selected: i == root.excluded; outline: !self.selected;
+        activate => { root.excluded = self.selected ? -1 : i; }
+    }
+    Rule { x: Design.pad; width: parent.width - 2 * Design.pad; y: 224px; }
+    Head {
+        x: Design.pad; y: 248px;
+        text: root.excluded < 0 ? "全部可用  ·  16 / 16" : "避开 CPU " + root.excluded * 2 + "、" + (root.excluded * 2 + 1) + "  ·  可用 14 / 16";
+    }
+    Small { x: Design.pad; y: 296px; text: "仅供演示。切换到本机监控后可按真实拓扑启动程序、管理应用规则。"; }
+}
+
 export component Scheduling inherits Rectangle {
     private property <int> columns: Design.schedule-columns(root.width);
     private property <length> stride: Design.button + Design.gap;

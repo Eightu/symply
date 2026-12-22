@@ -1,0 +1,95 @@
+import { Design, Head, Label, Small, Action, Hit, Glyph, Rule } from "system.slint";
+import { Session } from "session.slint";
+
+export component Performance inherits Rectangle {
+    callback cooling(int);
+    callback records();
+    private property <length> inner: root.width - 2 * Design.pad;
+    private property <length> pitch: (root.inner + Design.inset) / 3;
+    private property <bool> pending: Session.power-ready && Session.power-draft >= 0 && Session.power-draft != Session.power-ec;
+    private property <bool> high: Session.power-draft == 2;
+    Head { x: Design.pad; y: Design.pad; text: "性能模式"; }
+    Action {
+        x: root.width - Design.pad - 212px; y: Design.space; outline: true;
+        text: Session.power-busy ? "检查中…" : "读取状态"; active: !Session.power-busy && !Session.fan-session;
+        activate => { Session.power-request(-1); }
+    }
+    Action {
+        x: root.width - Design.pad - self.width; y: Design.space; link: true;
+        text: "风扇控制 ›"; active: !Session.power-busy && !Session.fan-session; activate => { root.cooling(Session.power-draft >= 0 ? Session.power-draft : 1); }
+    }
+    Label {
+        x: Design.pad; y: 64px; width: root.inner;
+        color: Session.power-ec == 2 ? Design.notice : Design.secondary;
+        text: Session.fan-session ? "请先在右下角恢复自动调速，再切换性能模式" : Session.power-note;
+    }
+    for title[i] in Session.profiles: Hit {
+        x: Design.pad + i * root.pitch; y: 112px; width: root.pitch - Design.inset; height: 124px;
+        name: title; active: Session.power-ready && !Session.power-busy && !Session.fan-session;
+        selected: Session.power-draft == i;
+        border-width: self.selected ? Design.focus-width : 1px;
+        border-color: self.selected ? Design.cpu : Design.rule;
+        border-radius: Design.group-radius;
+        Glyph {
+            x: Design.space; y: Design.space;
+            tone: parent.selected ? Design.cpu : Design.secondary;
+            shape: ["M3 21 L15 9 M6 18 Q0 4 21 3 Q20 21 6 18 Z",
+                "M12 3 V21 M5 6 H19 M2 14 L5 6 L8 14 Q5 18 2 14 M16 14 L19 6 L22 14 Q19 18 16 14 M6 21 H18",
+                "M3 19 A10 10 0 1 1 21 19 H3 Z M10 16 L17 9 M6 10 L8 12 M12 6 V9"][i];
+        }
+        if Session.power-ec == i: Small {
+            x: parent.width - 92px; width: 76px; y: Design.space; horizontal-alignment: right;
+            text: i == 2 ? "回读 0" : "当前"; color: i == 2 ? Design.notice : Design.link;
+        }
+        Head { x: Design.space; y: 48px; text: title; }
+        Small { x: Design.space; y: 84px; text: ["轻负载 · 低功耗", "日常开发 · 编译", "狂暴 · 原厂最高档"][i]; }
+        activate => { Session.power-draft = i; Session.power-confirm = false; }
+    }
+    for saved[i] in Session.cooling-summary: Hit {
+        x: Design.pad + i * root.pitch; y: 236px; height: Design.button; width: root.pitch - Design.inset;
+        name: Session.profiles[i] + "风扇方案"; active: !Session.power-busy && !Session.fan-session;
+        activate => { root.cooling(i); }
+        Small {
+            x: Design.space; y: (parent.height - self.height) / 2;
+            color: parent.over ? Design.link : Design.muted;
+            text: Session.cooling-valid ? "风扇方案  ·  " + Session.fan-strategies[saved] + (saved == 2 ? "（预览）" : "") + "  ›" : "风扇方案不可用";
+        }
+    }
+    for label[i] in ["供电","Windows 计划","原厂接电偏好"]: Rectangle {
+        x: Design.pad + root.pitch * i; y: 276px; height: 60px; width: root.pitch - Design.inset;
+        Small { text: label; }
+        Label { y: 26px; text: [Session.power-supply, Session.power-plan, Session.power-preference][i]; }
+    }
+    Rule { x: Design.pad; width: root.inner; y: 332px; }
+    Label {
+        x: Design.pad; y: 350px; width: root.inner;
+        text: root.pending ? "切换到" + Session.profiles[Session.power-draft] + "  ·  同步系统计划与固件档位，不应用风扇方案" : "手动切换  ·  保留原厂接电偏好和应用规则";
+    }
+    Small {
+        x: Design.pad; y: 384px; width: root.inner; height: 44px; wrap: word-wrap;
+        color: root.high ? Design.notice : Design.secondary;
+        text: root.high ? "仅限常规外接供电。功耗、温度和噪声可能升高，有硬件错误历史时建议保持平衡。最高档回读存在歧义。" :
+            "切换后退出 Symply 不会自动还原。可手动切回，原厂程序或供电变化也可能改变档位。";
+    }
+    Small {
+        x: Design.pad; y: 440px; width: root.inner - 116px;
+        text: Session.power-events == "" ? "本次会话尚无切换记录" : Session.power-events;
+    }
+    Action {
+        x: root.width - Design.pad - 100px; y: 432px; link: true; text: "查看 WHEA";
+        activate => { root.records(); }
+    }
+    Action {
+        x: root.width - Design.pad - (Session.power-confirm ? 292px : 140px); y: 492px; width: 140px; primary: true;
+        active: root.pending && !Session.power-busy && !Session.fan-session;
+        text: Session.power-confirm ? "确认切换" : "应用模式";
+        activate => {
+            if Session.power-confirm { Session.power-request(Session.power-draft); }
+            else { Session.power-confirm = true; }
+        }
+    }
+    if Session.power-confirm: Action {
+        x: root.width - Design.pad - 100px; y: 492px; text: "取消";
+        activate => { Session.power-confirm = false; }
+    }
+}

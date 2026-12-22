@@ -4,7 +4,9 @@ import { Monitor } from "monitor.slint";
 import { Overview } from "overview.slint";
 import { Stability } from "stability.slint";
 import { Rules } from "rules.slint";
-import { Scheduling } from "scheduling.slint";
+import { Cooling } from "cooling.slint";
+import { Scheduling, DemoScheduling } from "scheduling.slint";
+import { Performance } from "performance.slint";
 import { Tuning } from "tuning.slint";
 import { Settings } from "settings.slint";
 export { Session, Reading, Record, CoreSummary, ProcessorInfo, AppRule } from "session.slint";
@@ -28,7 +30,7 @@ export component AppWindow inherits Window {
         if (x >= root.width - root.controls) {
             return x >= root.width - 2 * Design.window-button && x < root.width - Design.window-button ? 2 : 0;
         }
-        if (Math.abs(x - root.nav-center) < 2 * root.tab && y >= root.tab-y && y < root.tab-y + Design.button) { return 0; }
+        if (Math.abs(x - root.nav-center) < 2.5 * root.tab && y >= root.tab-y && y < root.tab-y + Design.button) { return 0; }
         return 1;
     }
     preferred-width: 1080px; preferred-height: 720px;
@@ -37,11 +39,13 @@ export component AppWindow inherits Window {
     default-font-size: Design.body;
     background: @linear-gradient(110deg, Design.cool, Design.pearl);
     private property <length> margin: root.width < Design.compact-width ? Design.gap : Design.inset;
-    private property <length> tab: min(Design.tab-width, (root.width - 280px) / 4);
+    private property <length> tab: min(Design.tab-width, (root.width - (root.integrated && root.show-status ? 536px : 280px)) / 5);
     private property <length> content-h: max(body.height, Session.live && Session.page == 0 ? (body.width < Design.monitor-width ? 772px : 692px)
         + Design.load-height(body.width < Design.monitor-width, Session.thread-loads.length) : Session.page == 0 ? (root.width < Design.compact-width ? 852px : root.width < 1000px ? 660px : 588px)
-        : Session.page == 1 ? (body.width < 800px ? 604px : 564px) : Session.page == 2 && Session.live ?
-            (Session.rules-view ? Design.rules-height(Session.app-rules.length) : Design.schedule-height(body.width, Session.core-options.length)) : Session.page == 2 ? (root.width < 900px ? 904px : 580px) : 604px);
+        : Session.page == 1 ? (body.width < 800px ? 604px : 564px) : Session.page == 2 ?
+            (Session.editing ? (body.width < Design.cooling-width && Session.cooling-kind == 2 ? 884px : 600px) : Session.live ? 560px : root.width < 900px ? 904px : 580px)
+        : Session.page == 3 ? (!Session.live ? 360px : Session.rules-view ? Design.rules-height(Session.app-rules.length)
+            : Design.schedule-height(body.width, Session.core-options.length)) : 604px);
     Rectangle {
         background: @linear-gradient(180deg, Design.warm.transparentize(1) 38%, Design.warm 94%);
     }
@@ -54,12 +58,12 @@ export component AppWindow inherits Window {
         x: 56px; width: 126px; height: Design.header;
         text: "Symply"; font-family: Design.latin; font-size: Design.brand; font-weight: Design.bold;
     }
-    for name[i] in ["总览","稳定性","调校","设置"]: Action {
-        x: root.nav-center + (i - 2) * root.tab + Design.unit;
+    for name[i] in ["总览","稳定性","性能","调度","设置"]: Action {
+        x: root.nav-center + (i - 2.5) * root.tab + Design.unit;
         y: root.tab-y; width: root.tab - Design.gap; height: Design.button;
         size: Design.nav; text: name; selected: Session.page == i;
         activate => { root.go(i); }
-        step(s) => { root.go(Math.mod(Session.page + s + 4,4)); }
+        step(s) => { root.go(Math.mod(Session.page + s + 5,5)); }
     }
     if root.show-status: Rectangle {
         x: root.width - root.controls - 110px; y: root.header-center - self.height / 2;
@@ -92,8 +96,16 @@ export component AppWindow inherits Window {
         }
     }
 
+    function open-cooling(profile: int) {
+        if Session.live { Session.power-reset(); }
+        Session.confirm-apply = false;
+        Session.editing = true;
+        Session.cooling-open(profile);
+        body.content-y = 0px;
+    }
     function go(i: int) {
         if (Session.page != i) {
+            if !Session.cooling-dirty { Session.editing = false; }
             Session.page = i;
             if (i == 1) { Session.resolve-topology(); }
             Session.sync-sensors();
@@ -125,17 +137,30 @@ export component AppWindow inherits Window {
                 records => {Session.filter(0,0,0); root.go(1);}
             }
             if Session.page == 1: Stability { x: 0px; y: 0px; width: body.width; height: root.content-h; }
-            if Session.page == 2 && Session.live && Session.rules-view: Rules {
+            if Session.page == 3 && Session.live && Session.rules-view: Rules {
                 x: 0px; y: 0px; width: body.width; height: root.content-h;
                 back => { Session.rules-view = false; body.content-y = 0px; }
                 records => { Session.filter(2,1,0); root.go(1); }
             }
-            if Session.page == 2 && Session.live && !Session.rules-view: Scheduling {
+            if Session.power-view: Performance {
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
+                cooling(profile) => { root.open-cooling(profile); }
+                records => { Session.filter(2,0,0); root.go(1); }
+            }
+            if Session.page == 3 && Session.live && !Session.rules-view: Scheduling {
                 rules => { Session.rules-view = true; body.content-y = 0px; Session.rule-refresh(); }
                 x: 0px; y: 0px; width: body.width; height: root.content-h;
             }
-            if Session.page == 2 && !Session.live: Tuning { x: 0px; y: 0px; width: body.width; height: root.content-h; }
-            if Session.page == 3: Settings { x: 0px; y: 0px; width: body.width; height: root.content-h; }
+            if Session.page == 2 && !Session.live && !Session.editing: Tuning {
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
+                cooling => { root.open-cooling(Session.draft); }
+            }
+            if Session.page == 2 && Session.editing: Cooling {
+                x: 0px; y: 0px; width: body.width; height: root.content-h;
+                back => { Session.fan-confirm = false; Session.editing = false; Session.cooling-dirty = false; body.content-y = 0px; }
+            }
+            if Session.page == 3 && !Session.live: DemoScheduling { x: 0px; y: 0px; width: body.width; height: root.content-h; }
+            if Session.page == 4: Settings { x: 0px; y: 0px; width: body.width; height: root.content-h; }
         }
         if root.content-h > body.height: Rectangle {
             x: parent.width - 6px; y: 14px - body.content-y * ((body.height - 28px) / root.content-h);
@@ -145,13 +170,13 @@ export component AppWindow inherits Window {
     }
     Small {
         x: Design.pad; y: root.height - Design.footer; height: Design.footer;
-        width: root.width - 200px; color: Design.secondary;
-        text: Session.message != "" ? Session.message :
+        width: root.width - 200px; color: Session.fan-session || (Session.live && Session.fan-warning) ? Design.notice : Design.secondary;
+        text: Session.fan-session || (Session.live && Session.fan-warning) ? Session.fan-info : Session.message != "" ? Session.message :
             Session.live ? "本机 WHEA  ·  " + Session.listener + (Session.mode == 2 ? "  ·  后台监听已启用" : "  ·  隐藏后暂停") :
             Session.page == 0 && Session.paused ? "显示已暂停  ·  仅供演示" :
             Session.page == 2 && Session.changed-profile ? "仅供演示  ·  尚未应用" : "仅供演示";
     }
-    if Session.page == 0 && !Session.live: Hit {
+    if Session.page == 0 && !Session.live && !Session.fan-session: Hit {
         x: root.width - 110px; width: 94px; height: 32px; y: root.height - 36px;
         name: Session.paused ? "继续显示" : "暂停显示";
         activate => { Session.toggle-pause(); }
@@ -165,8 +190,14 @@ export component AppWindow inherits Window {
             commands: Session.paused ? "M2 0 L12 6 L2 12 Z" : "M1 0 H4 V12 H1 Z M8 0 H11 V12 H8 Z";
         }
     }
-    if Session.page != 0 || Session.live: Small {
+    if Session.fan-session: Action {
+        x: root.width - 148px; y: root.height - Design.footer + 2px; width: 128px;
+        text: Session.fan-releasing ? "正在交还…" : "恢复自动";
+        link: true; active: !Session.fan-releasing;
+        activate => { Session.fan-auto(); }
+    }
+    if !Session.fan-session && (Session.page != 0 || Session.live): Small {
         x: root.width - 145px; width: 120px; y: root.height - Design.footer; height: Design.footer;
-        horizontal-alignment: right; text: Session.live && Session.page == 2 ? "进程调度" : Session.live && Session.fan-enabled ? "实验性风扇采样" : Session.live || Session.page == 1 ? "只读" : "模拟设备";
+        horizontal-alignment: right; text: Session.live && Session.page == 3 ? "进程调度" : Session.live && Session.page == 2 ? (Session.editing ? (Session.cooling-kind == 2 ? "手动仅预览" : "风扇控制") : "性能模式") : Session.live && Session.fan-enabled ? "实验性风扇采样" : Session.live || Session.page == 1 ? "只读" : "模拟设备";
     }
 }
